@@ -63,7 +63,7 @@ public readonly ref struct AddTensorsOperator<TTensor> : IBinaryTensorOperator<E
     {
         var input = new InputNode<Vector>();
         var softmaxed = new UnaryOperationNode<SoftMaxOperation, Empty, Vector> { Source = input, OperationState = default };
-        var relued = new UnaryOperationNode<LeakyReLUOperation, float, Vector> { Source = input, OperationState = 0.1f };
+        var relued = new UnaryOperationNode<LeakyReLUOperation, Weight, Vector> { Source = input, OperationState = (Weight)0.1 };
         var output = new BinaryOperationNode<AddTensorsOperator<Vector>, Empty, Vector, Vector, Vector> { LeftSource = softmaxed, RightSource = relued, OperationState = default, };
 
         var context = new GraphExecutionContext();
@@ -237,14 +237,14 @@ public readonly ref struct LeakyReLUOperation : IUnaryTensorOperator<Weight, Vec
 
     private readonly ref struct LeakyReLUOp : IUnaryOperator<Weight>
     {
-        public static Weight Invoke(in Weight alpha, Weight input) => input > 0 ? input : alpha * input;
+        public static Weight Invoke(in Weight alpha, Weight input) => input > (Weight)0 ? input : alpha * input;
         public static SimdVector Invoke(in Weight alpha, SimdVector input)
             => SimdVectorHelper.ConditionalSelect(SimdVectorHelper.GreaterThan(input, SimdVector.Zero), input, input * alpha);
     }
 
     private readonly ref struct LeakyReLUGradientOp : IBinaryOperator<Weight>
     {
-        public static Weight Invoke(in Weight alpha, Weight input, Weight gradient) => input > 0 ? gradient : gradient * alpha;
+        public static Weight Invoke(in Weight alpha, Weight input, Weight gradient) => input > (Weight)0 ? gradient : gradient * alpha;
         public static SimdVector Invoke(in Weight alpha, SimdVector input, SimdVector gradient)
             => SimdVectorHelper.ConditionalSelect(SimdVectorHelper.GreaterThan(input, SimdVector.Zero), gradient, gradient * alpha);
     }

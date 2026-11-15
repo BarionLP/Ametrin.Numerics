@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-// using ML.Core.Modules.Activations;
 
 namespace Ametrin.Numerics;
 
@@ -8,7 +7,7 @@ public static class NumericsInitializer
 {
     public static void Uniform(this Vector v, Weight low, Weight high, Random random)
     {
-        v.Fill(() => low + (high - low) * random.NextSingle());
+        v.Fill(() => low + (high - low) * random.NextBinaryFloat<Weight>());
     }
     public static void Uniform(this Matrix m, Weight low, Weight high, Random random)
     {
@@ -35,66 +34,66 @@ public static class NumericsInitializer
     public static void XavierUniform(this Matrix w, Random random)
     {
         var (fanIn, fanOut) = Fans(w);
-        var bound = Weight.Sqrt((Weight)6 / (fanIn + fanOut));
+        var bound = Weight.Sqrt((Weight)6 / (Weight)(fanIn + fanOut));
         w.Uniform(-bound, bound, random);
     }
     public static void XavierNormal(this Matrix w, Random random)
     {
         var (fanIn, fanOut) = Fans(w);
-        var std = Weight.Sqrt((Weight)2 / (fanIn + fanOut));
-        w.Normal(0, std, random);
+        var std = Weight.Sqrt((Weight)2 / (Weight)(fanIn + fanOut));
+        w.Normal((Weight)0, std, random);
     }
 
     public static void HeUniform(this Matrix w, Random random)
     {
         var (fanIn, _) = Fans(w);
-        var bound = Weight.Sqrt((Weight)6 / fanIn);
+        var bound = Weight.Sqrt((Weight)6 / (Weight)fanIn);
         w.Uniform(-bound, bound, random);
     }
     public static void HeNormal(this Matrix w, Random random)
     {
         var (fanIn, _) = Fans(w);
-        var std = Weight.Sqrt((Weight)2 / fanIn);
-        w.Normal(0, std, random);
+        var std = Weight.Sqrt((Weight)2 / (Weight)fanIn);
+        w.Normal((Weight)0, std, random);
     }
 
     public static void KaimingUniform(this Matrix w, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
         var fan = Fan(w, mode);
-        var bound = gain * Weight.Sqrt((Weight)6 / fan);
+        var bound = gain * Weight.Sqrt((Weight)6 / (Weight)fan);
         w.Uniform(-bound, bound, random);
     }
     public static void KaimingNormal(this Matrix w, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
         var fan = Fan(w, mode);
-        var std = gain * Weight.Sqrt((Weight)2 / fan);
-        w.Normal(0, std, random);
+        var std = gain * Weight.Sqrt((Weight)2 / (Weight)fan);
+        w.Normal((Weight)0, std, random);
     }
 
     public static void LeCunUniform(this Matrix w, Random random, FanMode mode = FanMode.FanIn)
     {
         var fan = Fan(w, mode);
-        var bound = Weight.Sqrt((Weight)3 / fan);
+        var bound = Weight.Sqrt((Weight)3 / (Weight)fan);
         w.Uniform(-bound, bound, random);
     }
     public static void LeCunNormal(this Matrix w, Random random, FanMode mode = FanMode.FanIn)
     {
         var fan = Fan(w, mode);
-        var std = Weight.Sqrt((Weight)1 / fan);
-        w.Normal(0, std, random);
+        var std = Weight.Sqrt((Weight)1 / (Weight)fan);
+        w.Normal((Weight)0, std, random);
     }
 
     public static void XavierUniform(this Tensor t, int fanInAxis, int fanOutAxis, Random random)
     {
         var (fi, fo) = Fans(t, fanInAxis, fanOutAxis);
-        var bound = Weight.Sqrt(6f / (fi + fo));
+        var bound = Weight.Sqrt((Weight)6 / (Weight)(fi + fo));
         t.Uniform(-bound, bound, random);
     }
     public static void XavierNormal(this Tensor t, int fanInAxis, int fanOutAxis, Random random)
     {
         var (fi, fo) = Fans(t, fanInAxis, fanOutAxis);
-        var std = Weight.Sqrt(2f / (fi + fo));
-        t.Normal(0, std, random);
+        var std = Weight.Sqrt((Weight)2 / (Weight)(fi + fo));
+        t.Normal((Weight)0, std, random);
     }
     public static void KaimingUniform(this Tensor t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
@@ -106,7 +105,7 @@ public static class NumericsInitializer
             FanMode.FanAvg => (fi + fo) / 2,
             _ => throw new UnreachableException()
         };
-        var bound = gain * Weight.Sqrt(6 / fan);
+        var bound = gain * Weight.Sqrt((Weight)6 / (Weight)fan);
         t.Uniform(-bound, bound, random);
     }
     public static void KaimingNormal(this Tensor t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
@@ -119,8 +118,8 @@ public static class NumericsInitializer
             FanMode.FanAvg => (fi + fo) / 2,
             _ => throw new UnreachableException()
         };
-        var std = gain * Weight.Sqrt(2 / fan);
-        t.Normal(0, std, random);
+        var std = gain * Weight.Sqrt((Weight)2 / (Weight)fan);
+        t.Normal((Weight)0, std, random);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -147,8 +146,8 @@ public static class NumericsInitializer
 
     static Weight NextGaussian(Random r)
     {
-        var u1 = 1 - r.NextSingle();
-        var u2 = 1 - r.NextSingle();
-        return Weight.Sqrt(-2 * Weight.Log(u1)) * Weight.Cos(2 * MathF.PI * u2);
+        var u1 = (Weight)1 - r.NextBinaryFloat<Weight>();
+        var u2 = (Weight)1 - r.NextBinaryFloat<Weight>();
+        return Weight.Sqrt(-2 * Weight.Log(u1)) * Weight.Cos((Weight)2 * (Weight)MathF.PI * u2);
     }
 }

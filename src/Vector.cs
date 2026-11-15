@@ -176,7 +176,7 @@ public static partial class VectorHelper
         for (; index < totalSize; index++)
         {
             var x = vector[index];
-            destination[index] = x / (1f + Weight.Exp(-x));
+            destination[index] = x / ((Weight)1 + Weight.Exp(-x));
         }
     }
 
@@ -387,8 +387,8 @@ public static partial class VectorHelper
     [GenerateVariants]
     public static void DivideTo(this Vector vector, Weight divisor, Vector destination)
     {
-        // TODO: caller should decide this because this is only good when vector and divisor are small
-        MultiplyTo(vector, 1 / divisor, destination);
+        NumericsDebug.AssertSameDimensions(vector, destination);
+        TensorPrimitives.Divide(vector.AsSpan(), divisor, destination.AsSpan());
     }
 
     [GenerateVariants]

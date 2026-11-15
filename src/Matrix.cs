@@ -334,7 +334,8 @@ public static partial class MatrixHelper
     [GenerateVariants]
     public static void DivideTo(this Matrix vector, Weight divisor, Matrix destination)
     {
-        MultiplyTo(vector, 1 / divisor, destination);
+        NumericsDebug.AssertSameDimensions(vector, destination);
+        TensorPrimitives.Divide(vector.AsSpan(), divisor, destination.AsSpan());
     }
 
     public static Span<Weight> RowSpan(this Matrix matrix, int rowIndex) => matrix.AsSpan().Slice(rowIndex * matrix.ColumnCount, matrix.ColumnCount);

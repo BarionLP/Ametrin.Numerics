@@ -158,9 +158,9 @@ public readonly ref struct TanhOperator : IUnaryOperator<Empty>
     {
         var abs = SimdVectorHelper.Abs(value);
         var z = SimdVectorHelper.Exp(-2 * abs) - SimdVector.One; // may be numerically unstable there is a internal ExpM1 operation in Numerics.Tensors but vectorized it just falls back to this
-        var z2 = -z / (z + SimdVectorHelper.Create<Weight>(2));
-        var sign = SimdVectorHelper.As<float, uint>(value) & SimdVectorHelper.Create(~(uint)int.MaxValue); // when changing Weight also change uint to match the binary size
-        return SimdVectorHelper.As<uint, float>(sign ^ SimdVectorHelper.As<float, uint>(z2));
+        var z2 = -z / (z + SimdVectorHelper.Create((Weight)2));
+        var sign = SimdVectorHelper.As<Weight, uint>(value) & SimdVectorHelper.Create(~(uint)int.MaxValue); // when changing Weight also change uint to match the binary size
+        return SimdVectorHelper.As<uint, Weight>(sign ^ SimdVectorHelper.As<float, uint>(z2));
     }
 }
 

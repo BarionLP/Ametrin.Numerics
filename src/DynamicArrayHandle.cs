@@ -6,7 +6,7 @@ public sealed class DynamicArrayHandle(ArrayPool<Weight> pool) : IDisposable
 {
     public DynamicArrayHandle() : this(ArrayPool<Weight>.Shared) { }
     public ArrayHandle Handle { get; private set; } = new(null, pool);
-    public ArrayPool<float> Pool => Handle.Pool!;
+    public ArrayPool<Weight> Pool => Handle.Pool!;
 
     public void SetMinCapacity(int newCount)
     {
@@ -29,7 +29,7 @@ public sealed class Dynamic<TTensor>(ArrayPool<Weight> pool) : IDisposable
 {
     public Dynamic() : this(ArrayPool<Weight>.Shared) { }
     internal readonly DynamicArrayHandle handle = new(pool);
-    public ArrayPool<float> Pool => handle.Pool;
+    public ArrayPool<Weight> Pool => handle.Pool;
     public TTensor Tensor = TTensor.Empty;
     public Span<Weight> AsSpan() => Tensor.AsSpan();
 

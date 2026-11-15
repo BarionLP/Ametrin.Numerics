@@ -103,7 +103,8 @@ public static partial class TensorHelper
     [GenerateVariants]
     public static void DivideTo(this Tensor vector, Weight divisor, Tensor destination)
     {
-        MultiplyTo(vector, 1 / divisor, destination);
+        NumericsDebug.AssertSameDimensions(vector, destination);
+        TensorPrimitives.Divide(vector.AsSpan(), divisor, destination.AsSpan());
     }
 
     public static Matrix LayerRef(this Tensor tensor, int layer) => Matrix.Of(tensor.RowCount, tensor.ColumnCount, tensor.Storage.Slice(layer * tensor.RowCount * tensor.ColumnCount, tensor.RowCount * tensor.ColumnCount));
