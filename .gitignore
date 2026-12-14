@@ -130,6 +130,8 @@ ipch/
 
 # Visual Studio Trace Files
 *.e2e
+# but not directories ending in .e2e
+!*.e2e/
 
 # TFS 2012 Local Workspace
 $tf/
@@ -388,11 +390,10 @@ FodyWeavers.xsd
 
 # VS Code files for those working on multiple tools
 .vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
 *.code-workspace
+
+# Official VS Code C# Dev Kit Extension exclusion
+*.lscache
 
 # Local History for Visual Studio Code
 .history/
