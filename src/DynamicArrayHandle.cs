@@ -77,12 +77,12 @@ public static class DynamicTensorExtensions
         }
     }
 
-    extension(Dynamic<Tensor> dynamic)
+    extension(Dynamic<TensorOld> dynamic)
     {
         public void SetSize(int rowCount, int columnCount, int layerCount)
         {
             dynamic.handle.SetMinCapacity(rowCount * columnCount * layerCount);
-            dynamic.Tensor = Tensor.Of(rowCount, columnCount, layerCount, dynamic.handle.Handle);
+            dynamic.Tensor = TensorOld.Of(rowCount, columnCount, layerCount, dynamic.handle.Handle);
         }
     }
 }

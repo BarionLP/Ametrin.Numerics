@@ -13,7 +13,7 @@ public static class NumericsInitializer
     {
         m.Storage.Uniform(low, high, random);
     }
-    public static void Uniform(this Tensor t, Weight low, Weight high, Random random)
+    public static void Uniform(this TensorOld t, Weight low, Weight high, Random random)
     {
         t.Storage.Uniform(low, high, random);
     }
@@ -26,7 +26,7 @@ public static class NumericsInitializer
     {
         m.Storage.Normal(mean, std, random);
     }
-    public static void Normal(this Tensor t, Weight mean, Weight std, Random random)
+    public static void Normal(this TensorOld t, Weight mean, Weight std, Random random)
     {
         t.Storage.Normal(mean, std, random);
     }
@@ -83,19 +83,19 @@ public static class NumericsInitializer
         w.Normal((Weight)0, std, random);
     }
 
-    public static void XavierUniform(this Tensor t, int fanInAxis, int fanOutAxis, Random random)
+    public static void XavierUniform(this TensorOld t, int fanInAxis, int fanOutAxis, Random random)
     {
         var (fi, fo) = Fans(t, fanInAxis, fanOutAxis);
         var bound = Weight.Sqrt((Weight)6 / (Weight)(fi + fo));
         t.Uniform(-bound, bound, random);
     }
-    public static void XavierNormal(this Tensor t, int fanInAxis, int fanOutAxis, Random random)
+    public static void XavierNormal(this TensorOld t, int fanInAxis, int fanOutAxis, Random random)
     {
         var (fi, fo) = Fans(t, fanInAxis, fanOutAxis);
         var std = Weight.Sqrt((Weight)2 / (Weight)(fi + fo));
         t.Normal((Weight)0, std, random);
     }
-    public static void KaimingUniform(this Tensor t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
+    public static void KaimingUniform(this TensorOld t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
         var (fi, fo) = Fans(t, fanInAxis, mode is FanMode.FanOut ? fanInAxis : fanInAxis);
         int fan = mode switch
@@ -108,7 +108,7 @@ public static class NumericsInitializer
         var bound = gain * Weight.Sqrt((Weight)6 / (Weight)fan);
         t.Uniform(-bound, bound, random);
     }
-    public static void KaimingNormal(this Tensor t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
+    public static void KaimingNormal(this TensorOld t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
         var (fi, fo) = Fans(t, fanInAxis, mode is FanMode.FanOut ? fanInAxis : fanInAxis);
         int fan = mode switch
@@ -126,7 +126,7 @@ public static class NumericsInitializer
     static (int fanIn, int fanOut) Fans(Matrix m) => (m.ColumnCount, m.RowCount); // output x input → fan_in = inputs, fan_out = outputs
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static (int fanIn, int fanOut) Fans(Tensor t, int fanInAxis, int fanOutAxis)
+    static (int fanIn, int fanOut) Fans(TensorOld t, int fanInAxis, int fanOutAxis)
     {
         ReadOnlySpan<int> dims = [t.RowCount, t.ColumnCount, t.LayerCount];
         return (dims[fanInAxis], dims[fanOutAxis]);

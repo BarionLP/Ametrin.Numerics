@@ -75,13 +75,13 @@ public static class NumericsDebug
     }
 
     [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Tensor a, Tensor b)
+    public static void AssertSameDimensions(TensorOld a, TensorOld b)
     {
-        Debug.Assert(Tensor.HaveSameSize(a, b), TENSOR_DIMENSION_MISMATCH);
+        Debug.Assert(TensorOld.HaveSameSize(a, b), TENSOR_DIMENSION_MISMATCH);
     }
 
     [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Tensor a, Tensor b, Tensor c)
+    public static void AssertSameDimensions(TensorOld a, TensorOld b, TensorOld c)
     {
         Debug.Assert(a.RowCount == b.RowCount && a.ColumnCount == b.ColumnCount && a.LayerCount == b.LayerCount &&
                      a.RowCount == c.RowCount && a.ColumnCount == c.ColumnCount && a.LayerCount == c.LayerCount,
@@ -111,8 +111,8 @@ public static class NumericsDebug
                 }
                 goto default;
 
-            case Tensor ta:
-                if (b is Tensor tb)
+            case TensorOld ta:
+                if (b is TensorOld tb)
                 {
                     AssertSameDimensions(ta, tb);
                     break;
@@ -138,7 +138,7 @@ public static class NumericsDebug
     }
 
     [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertValidNumbers(Tensor tensor)
+    public static void AssertValidNumbers(TensorOld tensor)
     {
         AssertValidNumbers(tensor.AsSpan(), "Tensor contains invalid numbers");
     }
