@@ -76,6 +76,14 @@ public static partial class TensorExtensions
         }
 
         public bool IsSameShapeAs(ReadOnlyTensor<T, TShape> other) => tensor.Shape == other.Shape;
+
+        public void MapTo<TOperator>(in TOperator state, Tensor<T, TShape> destination)
+            where TOperator : IUnaryOperator<T>
+        {
+            // Shapes might have the same amount of elements with different dimensions so we can't rely on MapTo to validate that 
+            NumericsDebug.RequireSameShape(tensor.Shape, destination.Shape);
+            SpanOperations.MapTo(state, tensor.AsSpan(), destination.AsSpan());
+        }
     }
 
     extension<T, TShape>(ReadOnlyTensor<T, TShape> tensor)
@@ -93,18 +101,6 @@ public static partial class TensorExtensions
         public T Max() => TensorPrimitives.Max(tensor.AsSpan());
         public T MaxAbsoule() => TensorPrimitives.MaxMagnitude(tensor.AsSpan());
         public T MinAbsoule() => TensorPrimitives.MinMagnitude(tensor.AsSpan());
-    }
-
-    extension<TShape>(ReadOnlyTensor<Weight, TShape> tensor)
-        where TShape : struct, IShape<TShape>
-    {
-        public void MapTo<TOperator>(in TOperator state, Tensor<Weight, TShape> destination)
-            where TOperator : IUnaryOperator<TOperator>
-        {
-            // Shapes might have the same amount of elements with different dimensions so we can't rely on MapTo to validate that 
-            NumericsDebug.RequireSameShape(tensor.Shape, destination.Shape);
-            SpanOperations.MapTo(state, tensor.AsSpan(), destination.AsSpan());
-        }
     }
 
     extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
@@ -145,7 +141,7 @@ public static partial class TensorExtensions
             NumericsDebug.RequireSameShape(left.Shape, right.Shape, destination.Shape);
             TensorPrimitives.Multiply(left.AsSpan(), right.AsSpan(), destination.AsSpan());
         }
-        
+
         /// <inheritdoc cref="TensorPrimitives.Multiply(ReadOnlySpan{float}, float, Span{float})"/>
         public void Multiply(T right, Tensor<T, TShape> destination)
         {
@@ -232,7 +228,7 @@ public static partial class TensorExtensions
         public void Swish(Tensor<Weight, TShape> destination)
         {
             NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
-            SpanOperations.MapTo<SwishOperator>(left.AsSpan(), destination.AsSpan());
+            SpanOperations.MapTo(new SwishOperator(), left.AsSpan(), destination.AsSpan());
         }
     }
 }
