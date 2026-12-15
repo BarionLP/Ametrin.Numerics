@@ -1,144 +1,34 @@
+using System.Numerics;
+
 namespace Ametrin.Numerics;
 
 public static class NumericsDebug
 {
     const string SPAN_SIZE_MISMATCH = "Spans don't match in size";
-    const string VECTOR_SIZE_MISMATCH = "Vectors don't match in size";
-    const string MATRIX_DIMENSION_MISMATCH = "Matrices don't match in size";
     const string TENSOR_DIMENSION_MISMATCH = "Tensors don't match in size";
 
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
+    [StackTraceHidden]
+    public static void RequireSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b)
     {
-        Debug.Assert(a.Length == b.Length, SPAN_SIZE_MISMATCH);
+        ThrowIf(a.Length != b.Length, SPAN_SIZE_MISMATCH);
     }
 
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, ReadOnlySpan<T> c)
+    [StackTraceHidden]
+    public static void RequireSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, ReadOnlySpan<T> c)
     {
-        Debug.Assert(a.Length == b.Length &&
-                     a.Length == c.Length,
-                     SPAN_SIZE_MISMATCH);
+        ThrowIf(a.Length != b.Length || a.Length != c.Length, SPAN_SIZE_MISMATCH);
     }
 
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, ReadOnlySpan<T> c, ReadOnlySpan<T> d)
+    [StackTraceHidden]
+    public static void RequireSameDimensions<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b, ReadOnlySpan<T> c, ReadOnlySpan<T> d)
     {
-        Debug.Assert(a.Length == b.Length &&
-                     a.Length == c.Length &&
-                     a.Length == d.Length,
-                     SPAN_SIZE_MISMATCH);
+        ThrowIf(a.Length != b.Length || a.Length != c.Length || a.Length != d.Length, SPAN_SIZE_MISMATCH);
     }
 
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Vector a, Vector b)
-    {
-        Debug.Assert(Vector.HaveSameSize(a, b), VECTOR_SIZE_MISMATCH);
-    }
 
     [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Vector a, Vector b, Vector c)
-    {
-        Debug.Assert(Vector.HaveSameSize(a, b, c), VECTOR_SIZE_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Vector a, Vector b, Vector c, Vector d)
-    {
-        Debug.Assert(a.Count == b.Count &&
-                     a.Count == c.Count &&
-                     a.Count == d.Count,
-                     VECTOR_SIZE_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Matrix a, Matrix b)
-    {
-        Debug.Assert(Matrix.HaveSameSize(a, b), MATRIX_DIMENSION_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Matrix a, Matrix b, Matrix c)
-    {
-        Debug.Assert(a.RowCount == b.RowCount && a.ColumnCount == b.ColumnCount &&
-                     a.RowCount == c.RowCount && a.ColumnCount == c.ColumnCount,
-                     MATRIX_DIMENSION_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(Matrix a, Matrix b, Matrix c, Matrix d)
-    {
-        Debug.Assert(a.RowCount == b.RowCount && a.ColumnCount == b.ColumnCount &&
-                     a.RowCount == c.RowCount && a.ColumnCount == c.ColumnCount &&
-                     a.RowCount == d.RowCount && a.ColumnCount == d.ColumnCount,
-                     MATRIX_DIMENSION_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(TensorOld a, TensorOld b)
-    {
-        Debug.Assert(TensorOld.HaveSameSize(a, b), TENSOR_DIMENSION_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions(TensorOld a, TensorOld b, TensorOld c)
-    {
-        Debug.Assert(a.RowCount == b.RowCount && a.ColumnCount == b.ColumnCount && a.LayerCount == b.LayerCount &&
-                     a.RowCount == c.RowCount && a.ColumnCount == c.ColumnCount && a.LayerCount == c.LayerCount,
-                     TENSOR_DIMENSION_MISMATCH);
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertSameDimensions<T1, T2>(T1 a, T2 b)
-        where T1 : struct, ITensorLike<T1>
-        where T2 : struct, ITensorLike<T2>
-    {
-        switch (a)
-        {
-            case Vector va:
-                if (b is Vector vb)
-                {
-                    AssertSameDimensions(va, vb);
-                    break;
-                }
-                goto default;
-
-            case Matrix ma:
-                if (b is Matrix mb)
-                {
-                    AssertSameDimensions(ma, mb);
-                    break;
-                }
-                goto default;
-
-            case TensorOld ta:
-                if (b is TensorOld tb)
-                {
-                    AssertSameDimensions(ta, tb);
-                    break;
-                }
-                goto default;
-
-            default:
-                Debug.Assert(false, "types don't match");
-                break;
-        }
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertValidNumbers(Vector vector)
-    {
-        AssertValidNumbers(vector.AsSpan(), "Vector contains invalid numbers");
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertValidNumbers(Matrix matrix)
-    {
-        AssertValidNumbers(matrix.AsSpan(), "Matrix contains invalid numbers");
-    }
-
-    [Conditional("DEBUG"), StackTraceHidden]
-    public static void AssertValidNumbers(TensorOld tensor)
+    public static void AssertValidNumbers<T, TShape>(Tensor<T, TShape> tensor) where TShape : struct, IShape<TShape>
+        where T : unmanaged, IFloatingPointIeee754<T>
     {
         AssertValidNumbers(tensor.AsSpan(), "Tensor contains invalid numbers");
     }
@@ -149,15 +39,37 @@ public static class NumericsDebug
         Debug.Assert(!span.ContainsAny([Weight.NaN, Weight.NegativeInfinity, Weight.PositiveInfinity]), message);
     }
 
-    [StackTraceHidden]
-    public static void RequireValidNumbers(Vector vector)
+
+    [Conditional("DEBUG"), StackTraceHidden]
+    public static void AssertValidNumbers<T>(ReadOnlySpan<T> span, string message = "Span contains invalid numbers")
+        where T : IFloatingPointIeee754<T>
     {
-        RequireValidNumbers(vector.AsSpan(), "Vector contains invalid numbers");
+        Debug.Assert(!span.ContainsAny([T.NaN, T.NegativeInfinity, T.PositiveInfinity]), message);
     }
+
     [StackTraceHidden]
-    public static void RequireValidNumbers(Matrix matrix)
+    public static void RequireSameShape<TShape>(TShape a, TShape b) where TShape : struct, IShape<TShape>
     {
-        RequireValidNumbers(matrix.AsSpan(), "Matrix contains invalid numbers");
+        ThrowIf(a != b, TENSOR_DIMENSION_MISMATCH);
+    }
+
+    [StackTraceHidden]
+    public static void RequireSameShape<TShape>(TShape a, TShape b, TShape c) where TShape : struct, IShape<TShape>
+    {
+        ThrowIf(a != b || a != c, TENSOR_DIMENSION_MISMATCH);
+    }
+
+    [StackTraceHidden]
+    public static void RequireSameShape<TShape>(TShape a, TShape b, TShape c, TShape d) where TShape : struct, IShape<TShape>
+    {
+        ThrowIf(a != b || a != c || a != d, TENSOR_DIMENSION_MISMATCH);
+    }
+
+
+    [StackTraceHidden]
+    public static void RequireValidNumbers<TShape>(ReadOnlyTensor<Weight, TShape> tensor) where TShape : struct, IShape<TShape>
+    {
+        RequireValidNumbers(tensor.AsSpan(), "Tensor contains invalid numbers");
     }
     [StackTraceHidden]
     public static void RequireValidNumbers(ReadOnlySpan<Weight> span, string message = "Span contains invalid numbers")

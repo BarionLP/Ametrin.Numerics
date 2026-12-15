@@ -1,9 +1,14 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Ametrin.Numerics;
 
 public static class SpanOperations
 {
+    public static void MapTo<TOperator>(ReadOnlySpan<Weight> values, Span<Weight> destination)
+        where TOperator : IUnaryOperator<Empty>, allows ref struct
+        => MapTo<TOperator, Empty>(default, values, destination);
     public static void MapTo<TOperator>(in TOperator state, ReadOnlySpan<Weight> values, Span<Weight> destination)
         where TOperator : IUnaryOperator<TOperator>, allows ref struct
         => MapTo<TOperator, TOperator>(state, values, destination);
@@ -11,24 +16,25 @@ public static class SpanOperations
         where TOperator : IUnaryOperator<TState>, allows ref struct
         where TState : allows ref struct
     {
-        NumericsDebug.AssertSameDimensions(values, destination);
+        NumericsDebug.RequireSameDimensions(values, destination);
         unsafe
         {   
-            ref var vectorPtr = ref MemoryMarshal.GetReference(values);
-            ref var destinationPtr = ref MemoryMarshal.GetReference(destination);
-            var dataSize = (nuint)SimdVector.Count;
+            ref var valuesRef = ref MemoryMarshal.GetReference(values);
+            ref var destinationRef = ref MemoryMarshal.GetReference(destination);
+            var dataSize = (nuint)Vector<Weight>.Count;
             var totalSize = (nuint)values.Length;
 
             nuint index = 0;
             for (; index + dataSize <= totalSize; index += dataSize)
             {
-                var simdVector = SimdVectorHelper.LoadUnsafe(ref vectorPtr, index);
-                SimdVectorHelper.StoreUnsafe(TOperator.Invoke(in state, simdVector), ref destinationPtr, index);
+                var simdVector = SimdVectorHelper.LoadUnsafe(ref valuesRef, index);
+                SimdVectorHelper.StoreUnsafe(TOperator.Invoke(in state, simdVector), ref destinationRef, index);
             }
 
             for (; index < totalSize; index++)
             {
-                destination[(int)index] = TOperator.Invoke(state, values[(int)index]);
+                ref var d = ref Unsafe.Add(ref destinationRef, index);
+                d = TOperator.Invoke(state, Unsafe.Add(ref valuesRef, index));
             }
         }
     }
@@ -43,7 +49,7 @@ public static class SpanOperations
     {
         unsafe
         {
-            NumericsDebug.AssertSameDimensions(left, right, destination);
+            NumericsDebug.RequireSameDimensions(left, right, destination);
             ref var leftPtr = ref MemoryMarshal.GetReference(left);
             ref var rightPtr = ref MemoryMarshal.GetReference(right);
             ref var destinationPtr = ref MemoryMarshal.GetReference(destination);
@@ -70,7 +76,7 @@ public static class SpanOperations
     {
         unsafe
         {
-            NumericsDebug.AssertSameDimensions(first, second, third, destination);
+            NumericsDebug.RequireSameDimensions(first, second, third, destination);
             ref var firstPtr = ref MemoryMarshal.GetReference(first);
             ref var secondPtr = ref MemoryMarshal.GetReference(second);
             ref var thirdPtr = ref MemoryMarshal.GetReference(third);
@@ -129,6 +135,13 @@ public readonly ref struct TanhOperator : IUnaryOperator<Empty>
         var sign = SimdVectorHelper.As<Weight, uint>(value) & SimdVectorHelper.Create(~(uint)int.MaxValue); // when changing Weight also change uint to match the binary size
         return SimdVectorHelper.As<uint, Weight>(sign ^ SimdVectorHelper.As<float, uint>(z2));
     }
+}
+
+public readonly ref struct SwishOperator : IUnaryOperator<Empty>
+{
+    public static SimdVector Invoke(in Empty state, SimdVector value) => value / (SimdVector.One + SimdVectorHelper.Exp(-value));
+
+    public static float Invoke(in Empty state, float value) => value / ((Weight)1 + Weight.Exp(-value));
 }
 
 public readonly ref struct Empty;

@@ -26,6 +26,10 @@ public sealed class Arena(nuint defaultChunkSize = 64 * 1024 * 1024) : IDisposab
         var size = (nuint)length * (nuint)sizeof(T);
         var pointer = Bump(size);
         if (clear) NativeMemory.Clear(pointer, size);
+#if DEBUG
+        // 0xFF bytes are NaN for float and double, so reads of uninitialized data stand out
+        else NativeMemory.Fill(pointer, size, 0xFF);
+#endif
 
         slots.Add(new Slot { Pointer = pointer, Length = length, ElementSize = sizeof(T) });
         return new(slots.Count - 1, generation);
@@ -42,7 +46,7 @@ public sealed class Arena(nuint defaultChunkSize = 64 * 1024 * 1024) : IDisposab
             return new Span<T>(slot.Pointer, slot.Length);
         }
     }
-    
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Span<T> Span<T>(SpanHandle<T> handle, int start, int length) where T : unmanaged
     {
@@ -156,4 +160,38 @@ public sealed class Arena(nuint defaultChunkSize = 64 * 1024 * 1024) : IDisposab
     ~Arena() => FreeChunks();
 }
 
-public readonly record struct SpanHandle<T>(int Index, uint Generation) where T : unmanaged;
+public readonly record struct SpanHandle<T> where T : unmanaged
+{
+    internal readonly int Index;
+    internal readonly uint Generation;
+
+    internal SpanHandle(int index, uint generation)
+    {
+        Index = index;
+        Generation = generation;
+    }
+}
+
+public static class ArenaExtensions
+{
+    extension(Arena arena)
+    {
+        public Tensor<T, Shape1D> AllocateVector<T>(int size, bool clear = true)
+            where T : unmanaged
+            => new(arena, arena.Allocate<T>(size, clear), 0, new(size));
+
+        public Tensor<T, Shape<Shape1D>> AllocateMatrix<T>(int rowCount, int columnCount, bool clear = true)
+            where T : unmanaged
+            => arena.AllocateTensor<T, Shape<Shape1D>>(Shape.Of(rowCount, columnCount), clear);
+
+        public Tensor<T, TShape> AllocateTensor<T, TShape>(TShape shape, bool clear = true)
+            where T : unmanaged
+            where TShape : struct, IShape<TShape>
+            => new(arena, arena.Allocate<T>(shape.ElementCount, clear), 0, shape);
+
+        public Tensor<T, TShape> AllocateTensorOfShape<T, TShape>(ReadOnlyTensor<T, TShape> template, bool clear = true)
+            where T : unmanaged
+            where TShape : struct, IShape<TShape>
+            => arena.AllocateTensor<T, TShape>(template.Shape, clear);
+    }
+}

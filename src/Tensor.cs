@@ -4,53 +4,234 @@ namespace Ametrin.Numerics;
 
 public readonly struct Tensor<T, TShape> where T : unmanaged where TShape : struct, IShape<TShape>
 {
-    private readonly Arena arena;
-    private readonly SpanHandle<T> handle;
-    private readonly int offset;
+    internal readonly Arena arena;
+    internal readonly SpanHandle<T> handle;
+    internal readonly int offset;
     public readonly TShape Shape;
+
+    internal Tensor(Arena arena, SpanHandle<T> handle, int offset, TShape shape)
+    {
+        this.arena = arena;
+        this.handle = handle;
+        this.offset = offset;
+        Shape = shape;
+    }
+
     public Span<T> AsSpan() => arena.Span(handle, offset, Shape.ElementCount);
+
+    public ReadOnlyTensor<T, TShape> AsReadOnly() => new(arena, handle, offset, Shape);
+
+    public static implicit operator ReadOnlyTensor<T, TShape>(Tensor<T, TShape> tensor) => tensor.AsReadOnly();
 }
 
-public static class TensorExtensions
+public readonly struct ReadOnlyTensor<T, TShape>
+    where T : unmanaged
+    where TShape : struct, IShape<TShape>
 {
-    extension<T>(Tensor<T, Dim> vector) where T : unmanaged
+    internal readonly Arena arena;
+    internal readonly SpanHandle<T> handle;
+    internal readonly int offset;
+    public readonly TShape Shape;
+
+
+    internal ReadOnlyTensor(Arena arena, SpanHandle<T> handle, int offset, TShape shape)
     {
-        public ref T this[int index] => ref vector.AsSpan()[index];
+        this.arena = arena;
+        this.handle = handle;
+        this.offset = offset;
+        Shape = shape;
     }
 
-    extension<T>(Tensor<T, Dim<Dim>> matrix) where T : unmanaged
-    {
-        public ref T this[int row, int column]
-        {
-            get
-            {
-                var columns = matrix.Shape.Inner.Length;
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)column, (uint)columns, nameof(column));
-                return ref matrix.AsSpan()[row * columns + column];
-            }
-        }
-    }
+    public ReadOnlySpan<T> AsSpan() => arena.Span(handle, offset, Shape.ElementCount);
+}
 
-    extension<T, TShape>(Tensor<T, TShape> tensor) where T : unmanaged where TShape : struct, IShape<TShape>
+public static partial class TensorExtensions
+{
+
+    extension<T, TShape>(Tensor<T, TShape> tensor)
+        where T : unmanaged
+        where TShape : struct, IShape<TShape>
     {
         public ref T this[params ReadOnlySpan<int> indices]
         {
             get
             {
                 ArgumentOutOfRangeException.ThrowIfNotEqual(indices.Length, TShape.Rank, nameof(indices));
-                return ref tensor.AsSpan()[tensor.Shape.FlatIndexUnchecked(indices)];
+                return ref tensor.AsSpan()[tensor.Shape.FlatIndex(indices)];
             }
         }
     }
 
-    extension<T, TShape>(Tensor<T, TShape> tensor) where T : unmanaged, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T> where TShape : struct, IShape<TShape>
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> tensor)
+        where T : unmanaged
+        where TShape : struct, IShape<TShape>
+    {
+        public ref readonly T this[params ReadOnlySpan<int> indices]
+        {
+            get
+            {
+                ArgumentOutOfRangeException.ThrowIfNotEqual(indices.Length, TShape.Rank, nameof(indices));
+                return ref tensor.AsSpan()[tensor.Shape.FlatIndex(indices)];
+            }
+        }
+
+        public bool IsSameShapeAs(ReadOnlyTensor<T, TShape> other) => tensor.Shape == other.Shape;
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> tensor)
+        where T : unmanaged, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
+        where TShape : struct, IShape<TShape>
     {
         public T Sum() => TensorPrimitives.Sum(tensor.AsSpan());
     }
 
-    extension<T, TShape>(Tensor<T, TShape> tensor) where T : unmanaged, INumber<T> where TShape : struct, IShape<TShape>
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> tensor)
+        where T : unmanaged, INumber<T>
+        where TShape : struct, IShape<TShape>
     {
         public T Min() => TensorPrimitives.Min(tensor.AsSpan());
         public T Max() => TensorPrimitives.Max(tensor.AsSpan());
+        public T MaxAbsoule() => TensorPrimitives.MaxMagnitude(tensor.AsSpan());
+        public T MinAbsoule() => TensorPrimitives.MinMagnitude(tensor.AsSpan());
+    }
+
+    extension<TShape>(ReadOnlyTensor<Weight, TShape> tensor)
+        where TShape : struct, IShape<TShape>
+    {
+        public void MapTo<TOperator>(in TOperator state, Tensor<Weight, TShape> destination)
+            where TOperator : IUnaryOperator<TOperator>
+        {
+            NumericsDebug.RequireSameShape(tensor.Shape, destination.Shape);
+            SpanOperations.MapTo(state, tensor.AsSpan(), destination.AsSpan());
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
+        where TShape : struct, IShape<TShape>
+    {
+        public void Add(ReadOnlyTensor<T, TShape> right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, right.Shape, destination.Shape);
+            TensorPrimitives.Add(left.AsSpan(), right.AsSpan(), destination.AsSpan());
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, ISubtractionOperators<T, T, T>, IAdditiveIdentity<T, T>
+        where TShape : struct, IShape<TShape>
+    {
+        public void Subtract(ReadOnlyTensor<T, TShape> right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, right.Shape, destination.Shape);
+            TensorPrimitives.Subtract(left.AsSpan(), right.AsSpan(), destination.AsSpan());
+        }
+
+        public void Subtract(T right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Subtract(left.AsSpan(), right, destination.AsSpan());
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>
+        where TShape : struct, IShape<TShape>
+    {
+        /// <inheritdoc cref="TensorPrimitives.Multiply(ReadOnlySpan{float}, ReadOnlySpan{float}, Span{float})"/>
+        public void Multiply(ReadOnlyTensor<T, TShape> right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, right.Shape, destination.Shape);
+            TensorPrimitives.Multiply(left.AsSpan(), right.AsSpan(), destination.AsSpan());
+        }
+        
+        /// <inheritdoc cref="TensorPrimitives.Multiply(ReadOnlySpan{float}, float, Span{float})"/>
+        public void Multiply(T right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Multiply(left.AsSpan(), right, destination.AsSpan());
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, IDivisionOperators<T, T, T>, IMultiplicativeIdentity<T, T>
+        where TShape : struct, IShape<TShape>
+    {
+        /// <inheritdoc cref="TensorPrimitives.Divide(ReadOnlySpan{float}, ReadOnlySpan{float}, Span{float})"/>
+        public void Divide(ReadOnlyTensor<T, TShape> right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, right.Shape, destination.Shape);
+            TensorPrimitives.Divide(left.AsSpan(), right.AsSpan(), destination.AsSpan());
+        }
+
+        /// <inheritdoc cref="TensorPrimitives.Divide(ReadOnlySpan{float}, float, Span{float})"/>
+        public void Divide(T right, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Divide(left.AsSpan(), right, destination.AsSpan());
+        }
+    }
+
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, INumberBase<T>
+        where TShape : struct, IShape<TShape>
+    {
+        public void MultiplyAdd(ReadOnlyTensor<T, TShape> right, ReadOnlyTensor<T, TShape> addend, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(right.Shape, left.Shape, addend.Shape, destination.Shape);
+            TensorPrimitives.MultiplyAddEstimate(left.AsSpan(), right.AsSpan(), addend.AsSpan(), destination.AsSpan());
+        }
+
+        /// <inheritdoc cref="TensorPrimitives.MultiplyAddEstimate{T}(ReadOnlySpan{T}, T, ReadOnlySpan{T}, Span{T})"/>
+        public void MultiplyAdd(T right, ReadOnlyTensor<T, TShape> addend, Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.MultiplyAddEstimate(left.AsSpan(), right, addend.AsSpan(), destination.AsSpan());
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, IExponentialFunctions<T>, IFloatingPointIeee754<T>
+        where TShape : struct, IShape<TShape>
+    {
+        /// <inheritdoc cref="TensorPrimitives.Exp{T}(ReadOnlySpan{T}, Span{T})"/>
+        public void Exp(Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Exp(left.AsSpan(), destination.AsSpan());
+            NumericsDebug.AssertValidNumbers(destination);
+        }
+
+        /// <inheritdoc cref="TensorPrimitives.Sigmoid{T}(ReadOnlySpan{T}, Span{T})"/>
+        public void Sigmoid(Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Sigmoid(left.AsSpan(), destination.AsSpan());
+            NumericsDebug.AssertValidNumbers(destination);
+        }
+    }
+
+    extension<T, TShape>(ReadOnlyTensor<T, TShape> left)
+        where T : unmanaged, ILogarithmicFunctions<T>
+        where TShape : struct, IShape<TShape>
+    {
+        /// <inheritdoc cref="TensorPrimitives.Log{T}(ReadOnlySpan{T}, Span{T})"/>
+        public void Log(Tensor<T, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            TensorPrimitives.Log(left.AsSpan(), destination.AsSpan());
+        }
+    }
+
+    extension<TShape>(ReadOnlyTensor<Weight, TShape> left)
+        where TShape : struct, IShape<TShape>
+    {
+        /// <inheritdoc cref="TensorPrimitives.Log{T}(ReadOnlySpan{T}, Span{T})"/>
+        public void Swish(Tensor<Weight, TShape> destination)
+        {
+            NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
+            SpanOperations.MapTo<SwishOperator>(left.AsSpan(), destination.AsSpan());
+        }
     }
 }
