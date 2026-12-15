@@ -84,13 +84,13 @@ public static partial class MatrixExtensions
                     var aggregator = Vector<T>.Zero;
                     for (; column + dataSize <= columnCount; column += dataSize)
                     {
-                        var matrixVec = SimdVectorHelper.LoadUnsafe(ref matrixRowRef, column);
-                        var vectorVec = SimdVectorHelper.LoadUnsafe(ref vectorRef, column);
+                        var matrixVec = SimdHelper.LoadUnsafe(ref matrixRowRef, column);
+                        var vectorVec = SimdHelper.LoadUnsafe(ref vectorRef, column);
                         aggregator += matrixVec * vectorVec;
                     }
 
                     ref var sum = ref Unsafe.Add(ref destinationRef, row);
-                    sum = SimdVectorHelper.Sum(aggregator);
+                    sum = SimdHelper.Sum(aggregator);
 
                     for (; column < columnCount; column++)
                     {
@@ -123,13 +123,13 @@ public static partial class MatrixExtensions
                     var aggregator = Vector<T>.Zero;
                     for (; column + dataSize <= columnCount; column += dataSize)
                     {
-                        var matrixVec = SimdVectorHelper.LoadUnsafe(ref matrixRowRef, column);
-                        var vectorVec = SimdVectorHelper.LoadUnsafe(ref vectorRef, column);
+                        var matrixVec = SimdHelper.LoadUnsafe(ref matrixRowRef, column);
+                        var vectorVec = SimdHelper.LoadUnsafe(ref vectorRef, column);
                         aggregator += matrixVec * vectorVec;
                     }
 
                     ref var sum = ref Unsafe.Add(ref destinationRef, row);
-                    sum += SimdVectorHelper.Sum(aggregator);
+                    sum += SimdHelper.Sum(aggregator);
 
                     for (; column < columnCount; column++)
                     {
@@ -183,11 +183,11 @@ public static partial class MatrixExtensions
 
                         for (; rightColumnIndex + dataSize <= (nuint)rightRow.Length; rightColumnIndex += dataSize)
                         {
-                            var rightVec = SimdVectorHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
-                            var destinationVec = SimdVectorHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
+                            var rightVec = SimdHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
+                            var destinationVec = SimdHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
                             var result = (leftValue * rightVec) + destinationVec;
 
-                            SimdVectorHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
+                            SimdHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
                         }
 
                         for (; rightColumnIndex < (nuint)rightRow.Length; rightColumnIndex++)
@@ -228,11 +228,11 @@ public static partial class MatrixExtensions
 
                         for (; rightColumnIndex + dataSize <= (nuint)rightRow.Length; rightColumnIndex += dataSize)
                         {
-                            var rightVec = SimdVectorHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
-                            var destinationVec = SimdVectorHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
+                            var rightVec = SimdHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
+                            var destinationVec = SimdHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
                             var result = (leftValue * rightVec) + destinationVec;
 
-                            SimdVectorHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
+                            SimdHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
                         }
 
                         for (; rightColumnIndex < (nuint)rightRow.Length; rightColumnIndex++)

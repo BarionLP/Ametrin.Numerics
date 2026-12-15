@@ -101,6 +101,7 @@ public static partial class TensorExtensions
         public void MapTo<TOperator>(in TOperator state, Tensor<Weight, TShape> destination)
             where TOperator : IUnaryOperator<TOperator>
         {
+            // Shapes might have the same amount of elements with different dimensions so we can't rely on MapTo to validate that 
             NumericsDebug.RequireSameShape(tensor.Shape, destination.Shape);
             SpanOperations.MapTo(state, tensor.AsSpan(), destination.AsSpan());
         }

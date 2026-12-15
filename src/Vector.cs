@@ -1,8 +1,6 @@
-﻿using System.ComponentModel;
-using System.Numerics;
-using System.Runtime.CompilerServices; // required in release
+﻿using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace Ametrin.Numerics;
 
@@ -103,11 +101,11 @@ public static partial class VectorExtensions
                     nuint column = 0;
                     for (; column + dataSize <= columnCount; column += dataSize)
                     {
-                        var resultValues = SimdVectorHelper.LoadUnsafe(ref destinationRef, column);
-                        var matrixValues = SimdVectorHelper.LoadUnsafe(ref matrixRowRef, column);
+                        var resultValues = SimdHelper.LoadUnsafe(ref destinationRef, column);
+                        var matrixValues = SimdHelper.LoadUnsafe(ref matrixRowRef, column);
                         resultValues += rowValue * matrixValues;
 
-                        SimdVectorHelper.StoreUnsafe(resultValues, ref destinationRef, column);
+                        SimdHelper.StoreUnsafe(resultValues, ref destinationRef, column);
                     }
 
                     for (; column < columnCount; column++)
@@ -146,8 +144,8 @@ public static partial class VectorExtensions
                 nuint column = 0;
                 for (; column + dataSize <= columnCount; column += dataSize)
                 {
-                    var columnValues = SimdVectorHelper.LoadUnsafe(ref columnRef, column);
-                    SimdVectorHelper.StoreUnsafe(rowValue * columnValues, ref destinationRowRef, column);
+                    var columnValues = SimdHelper.LoadUnsafe(ref columnRef, column);
+                    SimdHelper.StoreUnsafe(rowValue * columnValues, ref destinationRowRef, column);
                 }
 
                 for (; column < columnCount; column++)
@@ -185,11 +183,11 @@ public static partial class VectorExtensions
                 nuint column = 0;
                 for (; column + dataSize <= columnCount; column += dataSize)
                 {
-                    var columnValues = SimdVectorHelper.LoadUnsafe(ref columnRef, column);
-                    var destinationValues = SimdVectorHelper.LoadUnsafe(ref destinationRowRef, column);
+                    var columnValues = SimdHelper.LoadUnsafe(ref columnRef, column);
+                    var destinationValues = SimdHelper.LoadUnsafe(ref destinationRowRef, column);
                     destinationValues += rowValue * columnValues;
 
-                    SimdVectorHelper.StoreUnsafe(destinationValues, ref destinationRowRef, column);
+                    SimdHelper.StoreUnsafe(destinationValues, ref destinationRowRef, column);
                 }
 
                 for (; column < columnCount; column++)

@@ -27,8 +27,8 @@ public static class SpanOperations
             nuint index = 0;
             for (; index + dataSize <= totalSize; index += dataSize)
             {
-                var simdVector = SimdVectorHelper.LoadUnsafe(ref valuesRef, index);
-                SimdVectorHelper.StoreUnsafe(TOperator.Invoke(in state, simdVector), ref destinationRef, index);
+                var simdVector = SimdHelper.LoadUnsafe(ref valuesRef, index);
+                SimdHelper.StoreUnsafe(TOperator.Invoke(in state, simdVector), ref destinationRef, index);
             }
 
             for (; index < totalSize; index++)
@@ -50,23 +50,24 @@ public static class SpanOperations
         unsafe
         {
             NumericsDebug.RequireSameDimensions(left, right, destination);
-            ref var leftPtr = ref MemoryMarshal.GetReference(left);
-            ref var rightPtr = ref MemoryMarshal.GetReference(right);
-            ref var destinationPtr = ref MemoryMarshal.GetReference(destination);
-            var dataSize = (nuint)SimdVector.Count;
+            ref var leftRef = ref MemoryMarshal.GetReference(left);
+            ref var rightRef = ref MemoryMarshal.GetReference(right);
+            ref var destinationRef = ref MemoryMarshal.GetReference(destination);
+            var dataSize = (nuint)Vector<Weight>.Count;
             var totalSize = (nuint)left.Length;
     
             nuint index = 0;
             for (; index + dataSize <= totalSize; index += dataSize)
             {
-                var leftVector = SimdVectorHelper.LoadUnsafe(ref leftPtr, index);
-                var rightVector = SimdVectorHelper.LoadUnsafe(ref rightPtr, index);
-                SimdVectorHelper.StoreUnsafe(TOperator.Invoke(state, leftVector, rightVector), ref destinationPtr, index);
+                var leftVector = SimdHelper.LoadUnsafe(ref leftRef, index);
+                var rightVector = SimdHelper.LoadUnsafe(ref rightRef, index);
+                SimdHelper.StoreUnsafe(TOperator.Invoke(state, leftVector, rightVector), ref destinationRef, index);
             }
     
             for (; index < totalSize; index++)
             {
-                destination[(int)index] = TOperator.Invoke(state, left[(int)index], right[(int)index]);
+                ref var d = ref Unsafe.Add(ref destinationRef, index);
+                d = TOperator.Invoke(state, Unsafe.Add(ref leftRef, index), Unsafe.Add(ref rightRef, index));
             }
         }
     }
@@ -77,25 +78,26 @@ public static class SpanOperations
         unsafe
         {
             NumericsDebug.RequireSameDimensions(first, second, third, destination);
-            ref var firstPtr = ref MemoryMarshal.GetReference(first);
-            ref var secondPtr = ref MemoryMarshal.GetReference(second);
-            ref var thirdPtr = ref MemoryMarshal.GetReference(third);
-            ref var destinationPtr = ref MemoryMarshal.GetReference(destination);
-            var dataSize = (nuint)SimdVector.Count;
+            ref var firstRef = ref MemoryMarshal.GetReference(first);
+            ref var secondRef = ref MemoryMarshal.GetReference(second);
+            ref var thirdRef = ref MemoryMarshal.GetReference(third);
+            ref var destinationRef = ref MemoryMarshal.GetReference(destination);
+            var dataSize = (nuint)Vector<Weight>.Count;
             var totalSize = (nuint)first.Length;
     
             nuint index = 0;
             for (; index + dataSize <= totalSize; index += dataSize)
             {
-                var firstVector = SimdVectorHelper.LoadUnsafe(ref firstPtr, index);
-                var secondVector = SimdVectorHelper.LoadUnsafe(ref secondPtr, index);
-                var thirdVector = SimdVectorHelper.LoadUnsafe(ref thirdPtr, index);
-                SimdVectorHelper.StoreUnsafe(TOperator.Invoke(state, firstVector, secondVector, thirdVector), ref destinationPtr, index);
+                var firstVector = SimdHelper.LoadUnsafe(ref firstRef, index);
+                var secondVector = SimdHelper.LoadUnsafe(ref secondRef, index);
+                var thirdVector = SimdHelper.LoadUnsafe(ref thirdRef, index);
+                SimdHelper.StoreUnsafe(TOperator.Invoke(state, firstVector, secondVector, thirdVector), ref destinationRef, index);
             }
     
             for (; index < totalSize; index++)
             {
-                destination[(int)index] = TOperator.Invoke(state, first[(int)index], second[(int)index], third[(int)index]);
+                ref var d = ref Unsafe.Add(ref destinationRef, index);
+                d = TOperator.Invoke(state, Unsafe.Add(ref firstRef, index), Unsafe.Add(ref secondRef, index), Unsafe.Add(ref thirdRef, index));
             }
         }
     }
@@ -106,40 +108,40 @@ public interface IUnaryOperator<TState>
     where TState : allows ref struct
 {
     static abstract Weight Invoke(in TState state, Weight value);
-    static abstract SimdVector Invoke(in TState state, SimdVector value);
+    static abstract Vector<Weight> Invoke(in TState state, Vector<Weight> value);
 }
 
 public interface IBinaryOperator<TState>
     where TState : allows ref struct
 {
     static abstract Weight Invoke(in TState state, Weight left, Weight right);
-    static abstract SimdVector Invoke(in TState state, SimdVector left, SimdVector right);
+    static abstract Vector<Weight> Invoke(in TState state, Vector<Weight> left, Vector<Weight> right);
 }
 
 public interface ITernaryOperator<TState>
     where TState : allows ref struct
 {
     static abstract Weight Invoke(in TState state, Weight first, Weight second, Weight third);
-    static abstract SimdVector Invoke(in TState state, SimdVector first, SimdVector second, SimdVector third);
+    static abstract Vector<Weight> Invoke(in TState state, Vector<Weight> first, Vector<Weight> second, Vector<Weight> third);
 }
 
 public readonly ref struct TanhOperator : IUnaryOperator<Empty>
 {
     public static Weight Invoke(in Empty state, Weight value) => Weight.Tanh(value);
 
-    public static SimdVector Invoke(in Empty state, SimdVector value)
+    public static Vector<Weight> Invoke(in Empty state, Vector<Weight> value)
     {
-        var abs = SimdVectorHelper.Abs(value);
-        var z = SimdVectorHelper.Exp(-2 * abs) - SimdVector.One; // may be numerically unstable there is a internal ExpM1 operation in Numerics.Tensors but vectorized it just falls back to this
-        var z2 = -z / (z + SimdVectorHelper.Create((Weight)2));
-        var sign = SimdVectorHelper.As<Weight, uint>(value) & SimdVectorHelper.Create(~(uint)int.MaxValue); // when changing Weight also change uint to match the binary size
-        return SimdVectorHelper.As<uint, Weight>(sign ^ SimdVectorHelper.As<float, uint>(z2));
+        var abs = SimdHelper.Abs(value);
+        var z = SimdHelper.Exp(-2 * abs) - Vector<Weight>.One; // may be numerically unstable there is a internal ExpM1 operation in Numerics.Tensors but vectorized it just falls back to this
+        var z2 = -z / (z + SimdHelper.Create((Weight)2));
+        var sign = SimdHelper.As<Weight, uint>(value) & SimdHelper.Create(~(uint)int.MaxValue); // when changing Weight also change uint to match the binary size
+        return SimdHelper.As<uint, Weight>(sign ^ SimdHelper.As<float, uint>(z2));
     }
 }
 
 public readonly ref struct SwishOperator : IUnaryOperator<Empty>
 {
-    public static SimdVector Invoke(in Empty state, SimdVector value) => value / (SimdVector.One + SimdVectorHelper.Exp(-value));
+    public static Vector<Weight> Invoke(in Empty state, Vector<Weight> value) => value / (Vector<Weight>.One + SimdHelper.Exp(-value));
 
     public static float Invoke(in Empty state, float value) => value / ((Weight)1 + Weight.Exp(-value));
 }
