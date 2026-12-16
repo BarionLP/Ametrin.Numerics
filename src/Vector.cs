@@ -10,6 +10,14 @@ public static partial class VectorExtensions
         where T : unmanaged
     {
         public ref T this[int index] => ref vector.AsSpan()[index];
+        public Tensor<T, Shape1D> this[Range range]
+        {
+            get
+            {
+                var (offset, length) = range.GetOffsetAndLength(vector.Shape.Length);
+                return new (vector.arena, vector.handle, offset, Shape.Of(length));
+            }
+        }
     }
 
     extension<T>(ReadOnlyTensor<T, Shape1D> vector)
@@ -75,13 +83,13 @@ public static partial class VectorExtensions
     extension<T>(ReadOnlyTensor<T, Shape1D> vector)
         where T : unmanaged, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
-        public void Multiply(ReadOnlyTensor<T, Shape<Shape1D>> matrix, Tensor<T, Shape1D> destination)
+        public void MatrixMultiply(ReadOnlyTensor<T, Shape<Shape1D>> matrix, Tensor<T, Shape1D> destination)
         {
             destination.AsSpan().Clear(); // Multiply needs to accumulate into destination
-            vector.MultiplyAdd(matrix, destination);
+            vector.MatrixMultiplyAdd(matrix, destination);
         }
 
-        public void MultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> matrix, Tensor<T, Shape1D> destination)
+        public void MatrixMultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> matrix, Tensor<T, Shape1D> destination)
         {
             ArgumentOutOfRangeException.ThrowIfNotEqual(vector.Shape.Length, matrix.Shape.RowCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(destination.Shape.Length, matrix.Shape.ColumnCount);

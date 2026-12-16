@@ -76,7 +76,7 @@ public sealed class ReadOnlyTensorForwardingGenerator : IIncrementalGenerator
             switch (member)
             {
                 case IMethodSymbol { MethodKind: MethodKind.Ordinary } method:
-                    var typeParameters = method.TypeParameters.IsEmpty ? "" : $"<{string.Join(", ", method.TypeParameters.Select(static p => p.Name))}>";
+                    var typeParameters = TypeParameters(method.TypeParameters);
                     // receiver syntax does not accept explicit method type arguments, so generic methods go through the static form, which takes the block's type arguments first
                     var call = method.TypeParameters.IsEmpty
                         ? $"{forward}.{Escape(method.Name)}({Arguments(method.Parameters)})"
@@ -101,7 +101,7 @@ public sealed class ReadOnlyTensorForwardingGenerator : IIncrementalGenerator
 
         var tensorType = $"global::{TensorNamespace}.Tensor<{string.Join(", ", receiverType.TypeArguments.Select(static t => t.ToDisplayString(TypeFormat)))}>";
         var code = new StringBuilder();
-        code.AppendLine($"    extension<{string.Join(", ", block.TypeParameters.Select(static p => p.Name))}>({tensorType} {receiverName}){Constraints(block.TypeParameters, "        ")}");
+        code.AppendLine($"    extension{TypeParameters(block.TypeParameters)}({tensorType} {receiverName}){Constraints(block.TypeParameters, "        ")}");
         code.AppendLine("    {");
         code.Append(members);
         code.AppendLine("    }");
@@ -123,6 +123,8 @@ public sealed class ReadOnlyTensorForwardingGenerator : IIncrementalGenerator
     };
 
     private static string RefPrefix(bool byRef, bool byRefReadonly) => byRefReadonly ? "ref readonly " : byRef ? "ref " : "";
+
+    private static string TypeParameters(ImmutableArray<ITypeParameterSymbol> typeParameters) => typeParameters.IsEmpty ? "" : $"<{string.Join(", ", typeParameters.Select(static p => p.Name))}>";
 
     private static string Parameters(ImmutableArray<IParameterSymbol> parameters) => string.Join(", ", parameters.Select(static p =>
     {

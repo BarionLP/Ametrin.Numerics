@@ -1,52 +1,100 @@
 using System.Buffers;
+using System.Numerics;
 
 namespace Ametrin.Numerics.Test;
 
 public sealed class MatMulTests
 {
+    private const double TOLERANCE = 1e-5;
+
     [Test]
-    public async Task Multiply()
+    [GenerateGenericTest(typeof(float))]
+    [GenerateGenericTest(typeof(double))]
+    public async Task Multiply<T>()
+        where T : unmanaged, INumber<T>
     {
-        const int Size = 15; // should include a vectorized part and a software part
+        // covers the 6 row tile, leftover rows, leftover columns and a second block of the inner dimension
+        const int ROWS = 15;
+        const int INNER = 300;
+        const int COLUMNS = 37;
+
+        using var arena = new Arena(1024 * 1024);
         var random = new Random(42);
 
-        using var leftHandle = ArrayPool<float>.Shared.RentNumerics(Size * Size);
-        using var rightHandle = ArrayPool<float>.Shared.RentNumerics(Size * Size);
-        using var destinationHandle = ArrayPool<float>.Shared.RentNumerics(Size * Size, cleared: true);
+        var left = arena.AllocateMatrix<T>(ROWS, INNER);
+        var right = arena.AllocateMatrix<T>(INNER, COLUMNS);
+        var actual = arena.AllocateMatrix<T>(ROWS, COLUMNS);
+        var expected = arena.AllocateMatrix<T>(ROWS, COLUMNS);
 
-        var left = Matrix.SquareOf(Size, leftHandle);
-        var right = Matrix.SquareOf(Size, rightHandle);
-        var destination = Matrix.SquareOf(Size, destinationHandle);
+        FillRandom(left, random);
+        FillRandom(right, random);
+
+        left.MatrixMultiply(right, actual);
+        MatrixMultiplyNaive(left, right, expected);
+        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+
+        // adding the product again has to double the result
+        left.MatrixMultiplyAdd(right, actual);
+        foreach (ref var value in expected.AsSpan())
+        {
+            value += value;
+        }
+        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+    }
+
+    [Test]
+    public async Task TransposeLeftMultiplyAdd()
+    {
+        // should include a vectorized part and a fallback part
+        const int INNER = 15;
+        const int ROWS = 18;
+        const int COLUMNS = 12;
+
+        using var arena = new Arena(1024 * 1024);
+        var random = new Random(42);
+
+        var left = arena.AllocateMatrix<float>(INNER, ROWS);
+        var right = arena.AllocateMatrix<float>(INNER, COLUMNS);
+        var actual = arena.AllocateMatrix<float>(ROWS, COLUMNS);
+        var expected = arena.AllocateMatrix<float>(ROWS, COLUMNS);
 
         NumericsInitializer.HeUniform(left, random);
         NumericsInitializer.HeUniform(right, random);
 
-        left.TransposeLeftMultiplyAddTo(right, destination);
-        var leftTmulResult = destination.ToString();
-
-        destination.ResetZero();
-        TransposeLeftMultiplyAddToNaive(left, right, destination);
-        var leftTmulExpected = destination.ToString();
-
-        await Assert.That(leftTmulResult).IsEqualTo(leftTmulExpected);
-
-        left.MultiplyTo(right, destination);
-        var mulResult = destination.ToString();
-
-        MultiplyToNaive(left, right, destination);
-        var mulExpected = destination.ToString();
-    
-        await Assert.That(mulResult).IsEqualTo(mulExpected);
+        left.TransposeLeftMatrixMultiplyAdd(right, actual);
+        TransposeLeftMatrixMultiplyAddNaive(left, right, expected);
+        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
     }
 
-    private static void MultiplyToNaive(Matrix left, Matrix right, Matrix destination)
+    private static void FillRandom<T>(Tensor<T, Shape<Shape1D>> matrix, Random random)
+        where T : unmanaged, INumber<T>
     {
-        for (var leftRowIndex = 0; leftRowIndex < left.RowCount; leftRowIndex++)
+        foreach (ref var value in matrix.AsSpan())
         {
-            for (var rightColumnIndex = 0; rightColumnIndex < right.ColumnCount; rightColumnIndex++)
+            value = T.CreateChecked((random.NextDouble() - 0.5) / 4);
+        }
+    }
+
+    private static double MaxDifference<T>(Tensor<T, Shape<Shape1D>> actual, Tensor<T, Shape<Shape1D>> expected)
+        where T : unmanaged, INumber<T>
+    {
+        var max = 0.0;
+        for (var i = 0; i < expected.Shape.ElementCount; i++)
+        {
+            max = double.Max(max, double.CreateChecked(T.Abs(actual.AsSpan()[i] - expected.AsSpan()[i])));
+        }
+        return max;
+    }
+
+    private static void MatrixMultiplyNaive<T>(Tensor<T, Shape<Shape1D>> left, Tensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        where T : unmanaged, INumber<T>
+    {
+        for (var leftRowIndex = 0; leftRowIndex < left.Shape.RowCount; leftRowIndex++)
+        {
+            for (var rightColumnIndex = 0; rightColumnIndex < right.Shape.ColumnCount; rightColumnIndex++)
             {
-                var sum = 0.0f;
-                for (var innerIndex = 0; innerIndex < left.ColumnCount; innerIndex++)
+                var sum = T.Zero;
+                for (var innerIndex = 0; innerIndex < left.Shape.ColumnCount; innerIndex++)
                 {
                     sum += left[leftRowIndex, innerIndex] * right[innerIndex, rightColumnIndex];
                 }
@@ -55,14 +103,15 @@ public sealed class MatMulTests
         }
     }
 
-    private static void TransposeLeftMultiplyAddToNaive(Matrix left, Matrix right, Matrix destination)
+    private static void TransposeLeftMatrixMultiplyAddNaive<T>(Tensor<T, Shape<Shape1D>> left, Tensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        where T : unmanaged, INumber<T>
     {
-        for (var innerIndex = 0; innerIndex < left.RowCount; innerIndex++)
+        for (var innerIndex = 0; innerIndex < left.Shape.RowCount; innerIndex++)
         {
             // iteration over columns which become rows through the transpose
-            for (var leftRowIndex = 0; leftRowIndex < left.ColumnCount; leftRowIndex++)
+            for (var leftRowIndex = 0; leftRowIndex < left.Shape.ColumnCount; leftRowIndex++)
             {
-                for (var rightColumnIndex = 0; rightColumnIndex < right.ColumnCount; rightColumnIndex++)
+                for (var rightColumnIndex = 0; rightColumnIndex < right.Shape.ColumnCount; rightColumnIndex++)
                 {
                     destination[leftRowIndex, rightColumnIndex] += left[innerIndex, leftRowIndex] * right[innerIndex, rightColumnIndex];
                 }

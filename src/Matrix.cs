@@ -111,17 +111,17 @@ public static partial class MatrixExtensions
             // M^T*v is numerically equivalent to v*M
             // M^T*v produces a column vector
             // v*M   produces a row vector
-            vector.Multiply(matrix, destination);
+            vector.MatrixMultiply(matrix, destination);
         }
 
         public void VectorMultiplyTransposedAdd(ReadOnlyTensor<T, Shape1D> vector, Tensor<T, Shape1D> destination)
         {
-            vector.MultiplyAdd(matrix, destination);
+            vector.MatrixMultiplyAdd(matrix, destination);
         }
     }
 
     extension<T>(ReadOnlyTensor<T, Shape<Shape1D>> left)
-        where T : unmanaged, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
+        where T : unmanaged, INumberBase<T>, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
         public void TransposeLeftMatrixMultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
         {
@@ -169,44 +169,117 @@ public static partial class MatrixExtensions
 
         public void MatrixMultiply(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
         {
+            destination.AsSpan().Clear();
+            left.MatrixMultiplyAdd(right, destination);
+        }
+
+        public void MatrixMultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        {
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.ColumnCount, right.Shape.RowCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.RowCount, destination.Shape.RowCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(right.Shape.ColumnCount, destination.Shape.ColumnCount);
 
             unsafe
             {
-                destination.AsSpan().Clear();
-
-                var dataSize = (nuint)Vector<T>.Count;
-
-                for (var leftRowIndex = 0; leftRowIndex < left.Shape.RowCount; leftRowIndex++)
+                if (Vector<T>.IsSupported)
                 {
-                    var leftRow = left[leftRowIndex].AsSpan();
-                    ref var leftRowRef = ref MemoryMarshal.GetReference(leftRow);
-                    ref var destinationRowRef = ref MemoryMarshal.GetReference(destination[leftRowIndex].AsSpan());
-                    for (var innerIndex = 0; innerIndex < leftRow.Length; innerIndex++)
+                    left.MatrixMultiplyAddFast(right, destination);
+                    return;
+                }
+
+                var rowCount = (nuint)destination.Shape.RowCount;
+                var columnCount = (nuint)destination.Shape.ColumnCount;
+                var innerCount = (nuint)left.Shape.ColumnCount;
+
+                ref var rightRef = ref MemoryMarshal.GetReference(right.AsSpan());
+                ref var leftRef = ref MemoryMarshal.GetReference(left.AsSpan());
+                ref var destinationRef = ref MemoryMarshal.GetReference(destination.AsSpan());
+
+                for (nuint row = 0; row < rowCount; row++)
+                {
+                    ref var destinationRowRef = ref Unsafe.Add(ref destinationRef, row * columnCount);
+                    for (nuint k = 0; k < innerCount; k++)
                     {
-                        var rightRow = right[innerIndex].AsSpan();
-                        ref var rightRowRef = ref MemoryMarshal.GetReference(rightRow);
-                        var leftValueScalar = Unsafe.Add(ref leftRowRef, innerIndex);
-                        var leftValue = new Vector<T>(leftValueScalar);
-
-                        nuint rightColumnIndex = 0;
-
-                        for (; rightColumnIndex + dataSize <= (nuint)rightRow.Length; rightColumnIndex += dataSize)
+                        var l = Unsafe.Add(ref leftRef, row * innerCount + k);
+                        ref var rightRowRef = ref Unsafe.Add(ref rightRef, k * columnCount);
+                        for (nuint column = 0; column < columnCount; column++)
                         {
-                            var rightVec = SimdHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
-                            var destinationVec = SimdHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
-                            var result = (leftValue * rightVec) + destinationVec;
+                            Unsafe.Add(ref destinationRowRef, column) += l * Unsafe.Add(ref rightRowRef, column);
+                        }
+                    }
+                }
+            }
+        }
 
-                            SimdHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
+        /// <remarks>Does not check dimensions and requires <see cref="Vector{T}.IsSupported"/>.</remarks>
+        [SkipLocalsInit]
+        private unsafe void MatrixMultiplyAddFast(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        {
+            unsafe
+            {
+                var dataSize = (nuint)Vector<T>.Count;
+                var blockColumns = dataSize * 2;
+                const nuint blockRows = 6;
+                const nuint blockInner = 256; // keeps the packed strip within half of a 32 KB L1 cache
+                var rowCount = (nuint)destination.Shape.RowCount;
+                var columnCount = (nuint)destination.Shape.ColumnCount;
+                var innerCount = (nuint)left.Shape.ColumnCount;
+
+                ref var rightRef = ref MemoryMarshal.GetReference(right.AsSpan());
+                ref var leftRef = ref MemoryMarshal.GetReference(left.AsSpan());
+                ref var destinationRef = ref MemoryMarshal.GetReference(destination.AsSpan());
+
+                // stackalloc only guarantees 16 byte alignment, vector loads crossing cache lines cost about 7 %
+                const int alignment = 64;
+                Span<byte> packedBytes = stackalloc byte[(int)(blockInner * blockColumns) * sizeof(T) + alignment];
+                var misalignment = (int)((nuint)Unsafe.AsPointer(ref MemoryMarshal.GetReference(packedBytes)) % alignment);
+                ref var packedRightRef = ref Unsafe.As<byte, T>(ref packedBytes[alignment - misalignment]);
+
+                // destination[i, j] += sum over k of left[i, k] * right[k, j]
+                for (nuint blockStart = 0; blockStart < innerCount; blockStart += blockInner)
+                {
+                    var blockInnerCount = nuint.Min(blockInner, innerCount - blockStart);
+
+                    nuint column = 0;
+                    for (; column + blockColumns <= columnCount; column += blockColumns)
+                    {
+                        for (nuint k = 0; k < blockInnerCount; k++)
+                        {
+                            ref var rightRowRef = ref Unsafe.Add(ref rightRef, (blockStart + k) * columnCount + column);
+                            ref var packedRowRef = ref Unsafe.Add(ref packedRightRef, k * blockColumns);
+                            SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef), ref packedRowRef);
+                            SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef, dataSize), ref packedRowRef, dataSize);
                         }
 
-                        for (; rightColumnIndex < (nuint)rightRow.Length; rightColumnIndex++)
+                        nuint row = 0;
+                        for (; row + blockRows <= rowCount; row += blockRows)
                         {
-                            ref var d = ref Unsafe.Add(ref destinationRowRef, rightColumnIndex);
-                            d += leftValueScalar * Unsafe.Add(ref rightRowRef, rightColumnIndex);
+                            KernelHelpers.MultiplyAddTile6Unsafe(ref Unsafe.Add(ref leftRef, row * innerCount + blockStart), innerCount, ref packedRightRef, blockInnerCount, ref Unsafe.Add(ref destinationRef, row * columnCount + column), columnCount);
                         }
+
+                        for (; row < rowCount; row++)
+                        {
+                            KernelHelpers.MultiplyAddTile1Unsafe(ref Unsafe.Add(ref leftRef, row * innerCount + blockStart), ref packedRightRef, blockInnerCount, ref Unsafe.Add(ref destinationRef, row * columnCount + column));
+                        }
+                    }
+                }
+
+                for (var column = columnCount - columnCount % blockColumns; column < columnCount; column++)
+                {
+                    nuint row = 0;
+                    for (; row < rowCount; row++)
+                    {
+                        var d = T.Zero;
+
+                        for (nuint innerIndex = 0; innerIndex < innerCount; innerIndex++)
+                        {
+                            var l = Unsafe.Add(ref leftRef, row * innerCount + innerIndex);
+                            var r = Unsafe.Add(ref rightRef, innerIndex * columnCount + column);
+
+                            d += l * r;
+                        }
+
+                        Unsafe.Add(ref destinationRef, row * columnCount + column) += d;
                     }
                 }
             }
@@ -222,15 +295,19 @@ public static partial class MatrixExtensions
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.ColumnCount, right.Shape.ColumnCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.RowCount, destination.Shape.RowCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(right.Shape.RowCount, destination.Shape.ColumnCount);
-
-            for (var leftRowIndex = 0; leftRowIndex < left.Shape.RowCount; leftRowIndex++)
+            unsafe
             {
-                var leftRow = left[leftRowIndex].AsSpan();
-                // iteration over rows which become columns through the transpose
-                for (var rightColumnIndex = 0; rightColumnIndex < right.Shape.RowCount; rightColumnIndex++)
+                var columnCount = (nuint)left.Shape.ColumnCount;
+
+                for (var leftRowIndex = 0; leftRowIndex < left.Shape.RowCount; leftRowIndex++)
                 {
-                    var rightColumn = right[rightColumnIndex].AsSpan();
-                    destination[leftRowIndex, rightColumnIndex] = TensorPrimitives.Dot(leftRow, rightColumn);
+                    ref var leftRow = ref MemoryMarshal.GetReference(left[leftRowIndex].AsSpan());
+                    // iteration over rows which become columns through the transpose
+                    for (var rightColumnIndex = 0; rightColumnIndex < right.Shape.RowCount; rightColumnIndex++)
+                    {
+                        ref var rightColumn = ref MemoryMarshal.GetReference(right[rightColumnIndex].AsSpan());
+                        destination[leftRowIndex, rightColumnIndex] = KernelHelpers.DotUnsafe(ref leftRow, ref rightColumn, columnCount);
+                    }
                 }
             }
         }

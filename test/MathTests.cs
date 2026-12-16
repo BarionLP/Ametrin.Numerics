@@ -1,16 +1,24 @@
 namespace Ametrin.Numerics.Test;
+
 public sealed class MathTests
 {
     [Test]
     public async Task PointwiseMultiplyAdd()
     {
-        var destination = Vector.Of([1, 1, 1, 1, 1, 1, 1, 1, 1]);
-        await Assert.That(destination.Count).IsEqualTo(9);
+        const int SIZE = 15;
+        
+        using var arena = new Arena(SIZE * 4);
 
-        var left = Vector.Of([2, 2, 2, 2, 2, 2, 2, 2, 2]);
-        var right = Vector.Of([2, 2, 2, 2, 2, 2, 2, 2, 2]);
+        var destination = arena.AllocateVector<float>(SIZE);
+        destination.AsSpan().Fill(1);
 
-        left.PointwiseMultiplyAddTo(right, destination);
-        await Assert.That(destination.Sum()).IsEqualTo(destination.Count * 5);
+        var values = arena.AllocateVector<float>(SIZE * 2);
+        values.AsSpan().Fill(2);
+
+        var left = values[..SIZE];
+        var right = values[SIZE..];
+
+        left.MultiplyAdd(right, destination, destination);
+        await Assert.That(destination.Sum()).IsEqualTo(destination.Shape.Length * 5);
     }
 }
