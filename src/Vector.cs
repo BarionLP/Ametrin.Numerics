@@ -25,7 +25,7 @@ public static partial class VectorExtensions
     }
 
     extension<T>(ReadOnlyTensor<T, Shape1D> vector)
-    where T : unmanaged, INumber<T>
+        where T : unmanaged, INumber<T>
     {
         public int IndexOfMax() => TensorPrimitives.IndexOfMax(vector.AsSpan());
         public int IndexOfMin() => TensorPrimitives.IndexOfMin(vector.AsSpan());
@@ -34,17 +34,21 @@ public static partial class VectorExtensions
     }
 
     extension<T>(ReadOnlyTensor<T, Shape1D> left)
-    where T : unmanaged, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>, IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>
+        where T : unmanaged, IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>, IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>
     {
         public T Dot(ReadOnlyTensor<T, Shape1D> right)
         {
-            // validates length itself
-            return TensorPrimitives.Dot(left.AsSpan(), right.AsSpan());
+            NumericsDebug.RequireSameShape(left.Shape, right.Shape);
+
+            unsafe
+            {
+                return KernelHelpers.DotUnsafe(ref MemoryMarshal.GetReference(left.AsSpan()), ref MemoryMarshal.GetReference(right.AsSpan()), (nuint)left.Shape.Length);
+            }
         }
     }
 
     extension<T>(ReadOnlyTensor<T, Shape1D> vector)
-    where T : unmanaged, IRootFunctions<T>
+        where T : unmanaged, IRootFunctions<T>
     {
         public T Magnitude() => T.Sqrt(TensorPrimitives.SumOfSquares(vector.AsSpan()));
     }
@@ -67,7 +71,7 @@ public static partial class VectorExtensions
             NumericsDebug.AssertValidNumbers(destination.AsSpan());
         }
     }
-    
+
     extension<T>(ReadOnlyTensor<T, Shape1D> vector)
         where T : unmanaged, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
@@ -93,7 +97,47 @@ public static partial class VectorExtensions
                 var columnCount = (nuint)matrix.Shape.ColumnCount;
 
                 // computes d[column] += v[row] * M[row, column] for each cell 
-                for (nuint row = 0; row < rowCount; row++)
+
+                nuint row = 0;
+                for (; row + 4 <= rowCount; row += 4)
+                {
+                    ref var row0Ref = ref Unsafe.Add(ref matrixRef, row * columnCount);
+                    ref var row1Ref = ref Unsafe.Add(ref row0Ref, columnCount);
+                    ref var row2Ref = ref Unsafe.Add(ref row1Ref, columnCount);
+                    ref var row3Ref = ref Unsafe.Add(ref row2Ref, columnCount);
+
+                    var scalar0 = Unsafe.Add(ref vectorRef, row);
+                    var scalar1 = Unsafe.Add(ref vectorRef, row + 1);
+                    var scalar2 = Unsafe.Add(ref vectorRef, row + 2);
+                    var scalar3 = Unsafe.Add(ref vectorRef, row + 3);
+
+                    var value0 = new Vector<T>(scalar0);
+                    var value1 = new Vector<T>(scalar1);
+                    var value2 = new Vector<T>(scalar2);
+                    var value3 = new Vector<T>(scalar3);
+
+                    nuint column = 0;
+                    for (; column + dataSize <= columnCount; column += dataSize)
+                    {
+                        var result = SimdHelper.LoadUnsafe(ref destinationRef, column);
+                        result += value0 * SimdHelper.LoadUnsafe(ref row0Ref, column);
+                        result += value1 * SimdHelper.LoadUnsafe(ref row1Ref, column);
+                        result += value2 * SimdHelper.LoadUnsafe(ref row2Ref, column);
+                        result += value3 * SimdHelper.LoadUnsafe(ref row3Ref, column);
+                        SimdHelper.StoreUnsafe(result, ref destinationRef, column);
+                    }
+
+                    for (; column < columnCount; column++)
+                    {
+                        ref var d = ref Unsafe.Add(ref destinationRef, column);
+                        d += scalar0 * Unsafe.Add(ref row0Ref, column);
+                        d += scalar1 * Unsafe.Add(ref row1Ref, column);
+                        d += scalar2 * Unsafe.Add(ref row2Ref, column);
+                        d += scalar3 * Unsafe.Add(ref row3Ref, column);
+                    }
+                }
+
+                for (; row < rowCount; row++)
                 {
                     var rowScalar = Unsafe.Add(ref vectorRef, row);
                     var rowValue = new Vector<T>(rowScalar);
@@ -110,8 +154,7 @@ public static partial class VectorExtensions
 
                     for (; column < columnCount; column++)
                     {
-                        ref var d = ref Unsafe.Add(ref destinationRef, column);
-                        d += rowScalar * Unsafe.Add(ref matrixRowRef, column);
+                        Unsafe.Add(ref destinationRef, column) += rowScalar * Unsafe.Add(ref matrixRowRef, column);
                     }
                 }
             }
@@ -150,8 +193,7 @@ public static partial class VectorExtensions
 
                 for (; column < columnCount; column++)
                 {
-                    ref var d = ref Unsafe.Add(ref destinationRowRef, column);
-                    d = rowScalar * Unsafe.Add(ref columnRef, column);
+                    Unsafe.Add(ref destinationRowRef, column) = rowScalar * Unsafe.Add(ref columnRef, column);
                 }
             }
         }
@@ -192,8 +234,7 @@ public static partial class VectorExtensions
 
                 for (; column < columnCount; column++)
                 {
-                    ref var d = ref Unsafe.Add(ref destinationRowRef, column);
-                    d += rowScalar * Unsafe.Add(ref columnRef, column);
+                    Unsafe.Add(ref destinationRowRef, column) += rowScalar * Unsafe.Add(ref columnRef, column);
                 }
             }
         }

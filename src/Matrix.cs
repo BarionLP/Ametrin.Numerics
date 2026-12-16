@@ -68,34 +68,18 @@ public static partial class MatrixExtensions
 
             unsafe
             {
-
                 ref var matrixRef = ref MemoryMarshal.GetReference(matrix.AsSpan());
                 ref var vectorRef = ref MemoryMarshal.GetReference(vector.AsSpan());
                 ref var destinationRef = ref MemoryMarshal.GetReference(destination.AsSpan());
 
-                var dataSize = (nuint)Vector<T>.Count;
                 var rowCount = (nuint)matrix.Shape.RowCount;
                 var columnCount = (nuint)matrix.Shape.ColumnCount;
 
                 for (nuint row = 0; row < rowCount; row++)
                 {
                     ref var matrixRowRef = ref Unsafe.Add(ref matrixRef, row * columnCount);
-                    nuint column = 0;
-                    var aggregator = Vector<T>.Zero;
-                    for (; column + dataSize <= columnCount; column += dataSize)
-                    {
-                        var matrixVec = SimdHelper.LoadUnsafe(ref matrixRowRef, column);
-                        var vectorVec = SimdHelper.LoadUnsafe(ref vectorRef, column);
-                        aggregator += matrixVec * vectorVec;
-                    }
 
-                    ref var sum = ref Unsafe.Add(ref destinationRef, row);
-                    sum = SimdHelper.Sum(aggregator);
-
-                    for (; column < columnCount; column++)
-                    {
-                        sum += Unsafe.Add(ref matrixRowRef, column) * Unsafe.Add(ref vectorRef, column);
-                    }
+                    Unsafe.Add(ref destinationRef, row) = KernelHelpers.DotUnsafe(ref matrixRowRef, ref vectorRef, columnCount);
                 }
             }
         }
@@ -107,34 +91,17 @@ public static partial class MatrixExtensions
 
             unsafe
             {
-
                 ref var matrixRef = ref MemoryMarshal.GetReference(matrix.AsSpan());
                 ref var vectorRef = ref MemoryMarshal.GetReference(vector.AsSpan());
                 ref var destinationRef = ref MemoryMarshal.GetReference(destination.AsSpan());
 
-                var dataSize = (nuint)Vector<T>.Count;
                 var rowCount = (nuint)matrix.Shape.RowCount;
                 var columnCount = (nuint)matrix.Shape.ColumnCount;
 
                 for (nuint row = 0; row < rowCount; row++)
                 {
                     ref var matrixRowRef = ref Unsafe.Add(ref matrixRef, row * columnCount);
-                    nuint column = 0;
-                    var aggregator = Vector<T>.Zero;
-                    for (; column + dataSize <= columnCount; column += dataSize)
-                    {
-                        var matrixVec = SimdHelper.LoadUnsafe(ref matrixRowRef, column);
-                        var vectorVec = SimdHelper.LoadUnsafe(ref vectorRef, column);
-                        aggregator += matrixVec * vectorVec;
-                    }
-
-                    ref var sum = ref Unsafe.Add(ref destinationRef, row);
-                    sum += SimdHelper.Sum(aggregator);
-
-                    for (; column < columnCount; column++)
-                    {
-                        sum += Unsafe.Add(ref matrixRowRef, column) * Unsafe.Add(ref vectorRef, column);
-                    }
+                    Unsafe.Add(ref destinationRef, row) += KernelHelpers.DotUnsafe(ref matrixRowRef, ref vectorRef, columnCount);
                 }
             }
         }
