@@ -131,39 +131,7 @@ public static partial class MatrixExtensions
 
             unsafe
             {
-                var dataSize = (nuint)Vector<T>.Count;
-
-                for (var innerIndex = 0; innerIndex < left.Shape.RowCount; innerIndex++)
-                {
-                    // iteration over columns which become rows through the transpose
-                    var leftColumn = left[innerIndex].AsSpan();
-                    var rightRow = right[innerIndex].AsSpan();
-                    ref var leftColumnRef = ref MemoryMarshal.GetReference(leftColumn);
-                    ref var rightRowRef = ref MemoryMarshal.GetReference(rightRow);
-                    for (var leftRowIndex = 0; leftRowIndex < leftColumn.Length; leftRowIndex++)
-                    {
-                        var leftValueScalar = Unsafe.Add(ref leftColumnRef, leftRowIndex);
-                        var leftValue = new Vector<T>(leftValueScalar);
-                        ref var destinationRowRef = ref MemoryMarshal.GetReference(destination[leftRowIndex].AsSpan());
-
-                        nuint rightColumnIndex = 0;
-
-                        for (; rightColumnIndex + dataSize <= (nuint)rightRow.Length; rightColumnIndex += dataSize)
-                        {
-                            var rightVec = SimdHelper.LoadUnsafe(ref rightRowRef, rightColumnIndex);
-                            var destinationVec = SimdHelper.LoadUnsafe(ref destinationRowRef, rightColumnIndex);
-                            var result = (leftValue * rightVec) + destinationVec;
-
-                            SimdHelper.StoreUnsafe(result, ref destinationRowRef, rightColumnIndex);
-                        }
-
-                        for (; rightColumnIndex < (nuint)rightRow.Length; rightColumnIndex++)
-                        {
-                            ref var d = ref Unsafe.Add(ref destinationRowRef, rightColumnIndex);
-                            d += leftValueScalar * Unsafe.Add(ref rightRowRef, rightColumnIndex);
-                        }
-                    }
-                }
+                left.MatrixMultiplyAddUnsafe(right, destination, leftRowStride: 1, leftInnerStride: (nuint)left.Shape.ColumnCount);
             }
         }
 
@@ -181,15 +149,25 @@ public static partial class MatrixExtensions
 
             unsafe
             {
+                left.MatrixMultiplyAddUnsafe(right, destination, leftRowStride: (nuint)left.Shape.ColumnCount, leftInnerStride: 1);
+            }
+        }
+
+        /// <summary>The strides are the distances in left between two rows and between two inner indices, swapping them transposes left.</summary>
+        /// <remarks>Does not check dimensions.</remarks>
+        private unsafe void MatrixMultiplyAddUnsafe(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination, nuint leftRowStride, nuint leftInnerStride)
+        {
+            unsafe
+            {
                 if (Vector<T>.IsSupported)
                 {
-                    left.MatrixMultiplyAddFast(right, destination);
+                    left.MatrixMultiplyAddFast(right, destination, leftRowStride, leftInnerStride);
                     return;
                 }
 
                 var rowCount = (nuint)destination.Shape.RowCount;
                 var columnCount = (nuint)destination.Shape.ColumnCount;
-                var innerCount = (nuint)left.Shape.ColumnCount;
+                var innerCount = (nuint)right.Shape.RowCount;
 
                 ref var rightRef = ref MemoryMarshal.GetReference(right.AsSpan());
                 ref var leftRef = ref MemoryMarshal.GetReference(left.AsSpan());
@@ -200,7 +178,7 @@ public static partial class MatrixExtensions
                     ref var destinationRowRef = ref Unsafe.Add(ref destinationRef, row * columnCount);
                     for (nuint k = 0; k < innerCount; k++)
                     {
-                        var l = Unsafe.Add(ref leftRef, row * innerCount + k);
+                        var l = Unsafe.Add(ref leftRef, row * leftRowStride + k * leftInnerStride);
                         ref var rightRowRef = ref Unsafe.Add(ref rightRef, k * columnCount);
                         for (nuint column = 0; column < columnCount; column++)
                         {
@@ -213,7 +191,7 @@ public static partial class MatrixExtensions
 
         /// <remarks>Does not check dimensions and requires <see cref="Vector{T}.IsSupported"/>.</remarks>
         [SkipLocalsInit]
-        private unsafe void MatrixMultiplyAddFast(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        private unsafe void MatrixMultiplyAddFast(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination, nuint leftRowStride, nuint leftInnerStride)
         {
             unsafe
             {
@@ -223,7 +201,7 @@ public static partial class MatrixExtensions
                 const nuint blockInner = 256; // keeps the packed strip within half of a 32 KB L1 cache
                 var rowCount = (nuint)destination.Shape.RowCount;
                 var columnCount = (nuint)destination.Shape.ColumnCount;
-                var innerCount = (nuint)left.Shape.ColumnCount;
+                var innerCount = (nuint)right.Shape.RowCount;
 
                 ref var rightRef = ref MemoryMarshal.GetReference(right.AsSpan());
                 ref var leftRef = ref MemoryMarshal.GetReference(left.AsSpan());
@@ -235,51 +213,73 @@ public static partial class MatrixExtensions
                 var misalignment = (int)((nuint)Unsafe.AsPointer(ref MemoryMarshal.GetReference(packedBytes)) % alignment);
                 ref var packedRightRef = ref Unsafe.As<byte, T>(ref packedBytes[alignment - misalignment]);
 
+                // leftover columns are padded with zeros to a full tile, which is calculated here before its used columns are added to the destination
+                Span<T> paddedTile = stackalloc T[(int)(blockRows * blockColumns)];
+                ref var paddedTileRef = ref MemoryMarshal.GetReference(paddedTile);
+
                 // destination[i, j] += sum over k of left[i, k] * right[k, j]
                 for (nuint blockStart = 0; blockStart < innerCount; blockStart += blockInner)
                 {
                     var blockInnerCount = nuint.Min(blockInner, innerCount - blockStart);
+                    ref var leftBlockRef = ref Unsafe.Add(ref leftRef, blockStart * leftInnerStride);
 
-                    nuint column = 0;
-                    for (; column + blockColumns <= columnCount; column += blockColumns)
+                    for (nuint column = 0; column < columnCount; column += blockColumns)
                     {
+                        var tileColumns = nuint.Min(blockColumns, columnCount - column);
+                        var isPadded = tileColumns < blockColumns;
+
                         for (nuint k = 0; k < blockInnerCount; k++)
                         {
                             ref var rightRowRef = ref Unsafe.Add(ref rightRef, (blockStart + k) * columnCount + column);
                             ref var packedRowRef = ref Unsafe.Add(ref packedRightRef, k * blockColumns);
-                            SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef), ref packedRowRef);
-                            SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef, dataSize), ref packedRowRef, dataSize);
+
+                            if (isPadded)
+                            {
+                                for (nuint i = 0; i < blockColumns; i++)
+                                {
+                                    Unsafe.Add(ref packedRowRef, i) = i < tileColumns ? Unsafe.Add(ref rightRowRef, i) : T.Zero;
+                                }
+                            }
+                            else
+                            {
+                                SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef), ref packedRowRef);
+                                SimdHelper.StoreUnsafe(SimdHelper.LoadUnsafe(ref rightRowRef, dataSize), ref packedRowRef, dataSize);
+                            }
                         }
 
-                        nuint row = 0;
-                        for (; row + blockRows <= rowCount; row += blockRows)
+                        nuint tileRows;
+                        for (nuint row = 0; row < rowCount; row += tileRows)
                         {
-                            KernelHelpers.MultiplyAddTile6Unsafe(ref Unsafe.Add(ref leftRef, row * innerCount + blockStart), innerCount, ref packedRightRef, blockInnerCount, ref Unsafe.Add(ref destinationRef, row * columnCount + column), columnCount);
+                            tileRows = row + blockRows <= rowCount ? blockRows : 1;
+                            ref var leftTileRef = ref Unsafe.Add(ref leftBlockRef, row * leftRowStride);
+                            ref var destinationTileRef = ref Unsafe.Add(ref destinationRef, row * columnCount + column);
+                            ref var tileRef = ref isPadded ? ref paddedTileRef : ref destinationTileRef;
+
+                            if (isPadded)
+                            {
+                                paddedTile.Clear();
+                            }
+
+                            if (tileRows == blockRows)
+                            {
+                                KernelHelpers.MultiplyAddTile6Unsafe(ref leftTileRef, leftRowStride, leftInnerStride, ref packedRightRef, blockInnerCount, ref tileRef, isPadded ? blockColumns : columnCount);
+                            }
+                            else
+                            {
+                                KernelHelpers.MultiplyAddTile1Unsafe(ref leftTileRef, leftInnerStride, ref packedRightRef, blockInnerCount, ref tileRef);
+                            }
+
+                            if (isPadded)
+                            {
+                                for (nuint i = 0; i < tileRows; i++)
+                                {
+                                    for (nuint j = 0; j < tileColumns; j++)
+                                    {
+                                        Unsafe.Add(ref destinationTileRef, i * columnCount + j) += Unsafe.Add(ref paddedTileRef, i * blockColumns + j);
+                                    }
+                                }
+                            }
                         }
-
-                        for (; row < rowCount; row++)
-                        {
-                            KernelHelpers.MultiplyAddTile1Unsafe(ref Unsafe.Add(ref leftRef, row * innerCount + blockStart), ref packedRightRef, blockInnerCount, ref Unsafe.Add(ref destinationRef, row * columnCount + column));
-                        }
-                    }
-                }
-
-                for (var column = columnCount - columnCount % blockColumns; column < columnCount; column++)
-                {
-                    nuint row = 0;
-                    for (; row < rowCount; row++)
-                    {
-                        var d = T.Zero;
-
-                        for (nuint innerIndex = 0; innerIndex < innerCount; innerIndex++)
-                        {
-                            var l = Unsafe.Add(ref leftRef, row * innerCount + innerIndex);
-                            var r = Unsafe.Add(ref rightRef, innerIndex * columnCount + column);
-
-                            d += l * r;
-                        }
-
-                        Unsafe.Add(ref destinationRef, row * columnCount + column) += d;
                     }
                 }
             }

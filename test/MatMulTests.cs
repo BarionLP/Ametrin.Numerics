@@ -43,23 +43,28 @@ public sealed class MatMulTests
     }
 
     [Test]
-    public async Task TransposeLeftMultiplyAdd()
+    [GenerateGenericTest(typeof(float))]
+    [GenerateGenericTest(typeof(double))]
+    public async Task TransposeLeftMultiplyAdd<T>()
+        where T : unmanaged, INumber<T>
     {
-        // should include a vectorized part and a fallback part
-        const int INNER = 15;
-        const int ROWS = 18;
-        const int COLUMNS = 12;
+        // covers the 6 row tile, leftover rows, leftover columns and a second block of the inner dimension
+        const int INNER = 300;
+        const int ROWS = 15;
+        const int COLUMNS = 37;
 
         using var arena = new Arena(1024 * 1024);
         var random = new Random(42);
 
-        var left = arena.AllocateMatrix<float>(INNER, ROWS);
-        var right = arena.AllocateMatrix<float>(INNER, COLUMNS);
-        var actual = arena.AllocateMatrix<float>(ROWS, COLUMNS);
-        var expected = arena.AllocateMatrix<float>(ROWS, COLUMNS);
+        var left = arena.AllocateMatrix<T>(INNER, ROWS);
+        var right = arena.AllocateMatrix<T>(INNER, COLUMNS);
+        var actual = arena.AllocateMatrix<T>(ROWS, COLUMNS);
+        var expected = arena.AllocateMatrix<T>(ROWS, COLUMNS);
 
-        NumericsInitializer.HeUniform(left, random);
-        NumericsInitializer.HeUniform(right, random);
+        FillRandom(left, random);
+        FillRandom(right, random);
+        FillRandom(actual, random);
+        actual.AsSpan().CopyTo(expected.AsSpan());
 
         left.TransposeLeftMatrixMultiplyAdd(right, actual);
         TransposeLeftMatrixMultiplyAddNaive(left, right, expected);

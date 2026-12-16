@@ -65,7 +65,7 @@ public static class KernelHelpers
 
     /// <summary>Adds 6 rows of left multiplied by a packed strip of right to a destination tile that is 6 rows high and 2 vectors wide.</summary>
     /// <remarks>The strip holds 2 vectors per inner index without gaps. The accumulators have to be separate locals to stay in registers.</remarks>
-    internal static unsafe void MultiplyAddTile6Unsafe<T>(ref T leftRef, nuint leftStride, ref T packedRightRef, nuint innerCount, ref T destinationRef, nuint destinationStride)
+    internal static unsafe void MultiplyAddTile6Unsafe<T>(ref T leftRef, nuint leftRowStride, nuint leftInnerStride, ref T packedRightRef, nuint innerCount, ref T destinationRef, nuint destinationStride)
         where T : unmanaged, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
         unsafe
@@ -85,41 +85,44 @@ public static class KernelHelpers
             var d50 = Vector<T>.Zero;
             var d51 = Vector<T>.Zero;
 
-            ref var left1Ref = ref Unsafe.Add(ref leftRef, leftStride);
-            ref var left2Ref = ref Unsafe.Add(ref left1Ref, leftStride);
-            ref var left3Ref = ref Unsafe.Add(ref left2Ref, leftStride);
-            ref var left4Ref = ref Unsafe.Add(ref left3Ref, leftStride);
-            ref var left5Ref = ref Unsafe.Add(ref left4Ref, leftStride);
+            ref var left1Ref = ref Unsafe.Add(ref leftRef, leftRowStride);
+            ref var left2Ref = ref Unsafe.Add(ref left1Ref, leftRowStride);
+            ref var left3Ref = ref Unsafe.Add(ref left2Ref, leftRowStride);
+            ref var left4Ref = ref Unsafe.Add(ref left3Ref, leftRowStride);
+            ref var left5Ref = ref Unsafe.Add(ref left4Ref, leftRowStride);
 
+            nuint leftOffset = 0;
             for (nuint k = 0; k < innerCount; k++)
             {
-                ref var packedRowRef = ref Unsafe.Add(ref packedRightRef, k * 2 * dataSize);
-                var r0 = SimdHelper.LoadUnsafe(ref packedRowRef);
-                var r1 = SimdHelper.LoadUnsafe(ref packedRowRef, dataSize);
+                var r0 = SimdHelper.LoadUnsafe(ref packedRightRef);
+                var r1 = SimdHelper.LoadUnsafe(ref packedRightRef, dataSize);
 
-                var l = new Vector<T>(Unsafe.Add(ref leftRef, k));
+                var l = new Vector<T>(Unsafe.Add(ref leftRef, leftOffset));
                 d00 = MultiplyAddEstimate(l, r0, d00);
                 d01 = MultiplyAddEstimate(l, r1, d01);
 
-                l = new Vector<T>(Unsafe.Add(ref left1Ref, k));
+                l = new Vector<T>(Unsafe.Add(ref left1Ref, leftOffset));
                 d10 = MultiplyAddEstimate(l, r0, d10);
                 d11 = MultiplyAddEstimate(l, r1, d11);
 
-                l = new Vector<T>(Unsafe.Add(ref left2Ref, k));
+                l = new Vector<T>(Unsafe.Add(ref left2Ref, leftOffset));
                 d20 = MultiplyAddEstimate(l, r0, d20);
                 d21 = MultiplyAddEstimate(l, r1, d21);
 
-                l = new Vector<T>(Unsafe.Add(ref left3Ref, k));
+                l = new Vector<T>(Unsafe.Add(ref left3Ref, leftOffset));
                 d30 = MultiplyAddEstimate(l, r0, d30);
                 d31 = MultiplyAddEstimate(l, r1, d31);
 
-                l = new Vector<T>(Unsafe.Add(ref left4Ref, k));
+                l = new Vector<T>(Unsafe.Add(ref left4Ref, leftOffset));
                 d40 = MultiplyAddEstimate(l, r0, d40);
                 d41 = MultiplyAddEstimate(l, r1, d41);
 
-                l = new Vector<T>(Unsafe.Add(ref left5Ref, k));
+                l = new Vector<T>(Unsafe.Add(ref left5Ref, leftOffset));
                 d50 = MultiplyAddEstimate(l, r0, d50);
                 d51 = MultiplyAddEstimate(l, r1, d51);
+
+                leftOffset += leftInnerStride;
+                packedRightRef = ref Unsafe.Add(ref packedRightRef, 2 * dataSize);
             }
 
             AddToUnsafe(d00, ref destinationRef, 0);
@@ -138,7 +141,7 @@ public static class KernelHelpers
     }
 
     /// <summary>Single row version of <see cref="MultiplyAddTile6Unsafe"/> for leftover rows.</summary>
-    internal static unsafe void MultiplyAddTile1Unsafe<T>(ref T leftRef, ref T packedRightRef, nuint innerCount, ref T destinationRef)
+    internal static unsafe void MultiplyAddTile1Unsafe<T>(ref T leftRef, nuint leftInnerStride, ref T packedRightRef, nuint innerCount, ref T destinationRef)
         where T : unmanaged, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
         unsafe
@@ -148,15 +151,18 @@ public static class KernelHelpers
             var d00 = Vector<T>.Zero;
             var d01 = Vector<T>.Zero;
 
+            nuint leftOffset = 0;
             for (nuint k = 0; k < innerCount; k++)
             {
-                ref var packedRowRef = ref Unsafe.Add(ref packedRightRef, k * 2 * dataSize);
-                var r0 = SimdHelper.LoadUnsafe(ref packedRowRef);
-                var r1 = SimdHelper.LoadUnsafe(ref packedRowRef, dataSize);
+                var r0 = SimdHelper.LoadUnsafe(ref packedRightRef);
+                var r1 = SimdHelper.LoadUnsafe(ref packedRightRef, dataSize);
 
-                var l = new Vector<T>(Unsafe.Add(ref leftRef, k));
+                var l = new Vector<T>(Unsafe.Add(ref leftRef, leftOffset));
                 d00 = MultiplyAddEstimate(l, r0, d00);
                 d01 = MultiplyAddEstimate(l, r1, d01);
+
+                leftOffset += leftInnerStride;
+                packedRightRef = ref Unsafe.Add(ref packedRightRef, 2 * dataSize);
             }
 
             AddToUnsafe(d00, ref destinationRef, 0);
