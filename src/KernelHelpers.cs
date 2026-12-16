@@ -170,6 +170,49 @@ public static class KernelHelpers
         }
     }
 
+    /// <summary>Copies columns of a matrix into a strip that holds <paramref name="destinationStride"/> values per inner index.</summary>
+    internal static unsafe void PackUnsafe<T>(ref T sourceRef, nuint sourceInnerStride, nuint sourceColumnStride, nuint innerCount, nuint columnCount, ref T destinationRef, nuint destinationStride)
+        where T : unmanaged
+    {
+        unsafe
+        {
+            nuint column = 0;
+            for (; column + 4 <= columnCount; column += 4)
+            {
+                ref var source0Ref = ref Unsafe.Add(ref sourceRef, column * sourceColumnStride);
+                ref var source1Ref = ref Unsafe.Add(ref source0Ref, sourceColumnStride);
+                ref var source2Ref = ref Unsafe.Add(ref source1Ref, sourceColumnStride);
+                ref var source3Ref = ref Unsafe.Add(ref source2Ref, sourceColumnStride);
+                ref var destinationRowRef = ref Unsafe.Add(ref destinationRef, column);
+
+                nuint sourceOffset = 0;
+                for (nuint k = 0; k < innerCount; k++)
+                {
+                    destinationRowRef = Unsafe.Add(ref source0Ref, sourceOffset);
+                    Unsafe.Add(ref destinationRowRef, 1) = Unsafe.Add(ref source1Ref, sourceOffset);
+                    Unsafe.Add(ref destinationRowRef, 2) = Unsafe.Add(ref source2Ref, sourceOffset);
+                    Unsafe.Add(ref destinationRowRef, 3) = Unsafe.Add(ref source3Ref, sourceOffset);
+
+                    sourceOffset += sourceInnerStride;
+                    destinationRowRef = ref Unsafe.Add(ref destinationRowRef, destinationStride);
+                }
+            }
+
+            for (; column < columnCount; column++)
+            {
+                ref var sourceColumnRef = ref Unsafe.Add(ref sourceRef, column * sourceColumnStride);
+                ref var destinationColumnRef = ref Unsafe.Add(ref destinationRef, column);
+
+                for (nuint k = 0; k < innerCount; k++)
+                {
+                    destinationColumnRef = sourceColumnRef;
+                    sourceColumnRef = ref Unsafe.Add(ref sourceColumnRef, sourceInnerStride);
+                    destinationColumnRef = ref Unsafe.Add(ref destinationColumnRef, destinationStride);
+                }
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static unsafe void AddToUnsafe<T>(Vector<T> value, ref T destination, nuint offset)
         where T : unmanaged

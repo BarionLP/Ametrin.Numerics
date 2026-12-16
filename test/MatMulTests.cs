@@ -71,6 +71,34 @@ public sealed class MatMulTests
         await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
     }
 
+    [Test]
+    [GenerateGenericTest(typeof(float))]
+    [GenerateGenericTest(typeof(double))]
+    public async Task TransposeRightMultiply<T>()
+        where T : unmanaged, INumber<T>
+    {
+        // covers the 6 row tile, leftover rows, leftover columns and a second block of the inner dimension
+        const int ROWS = 15;
+        const int INNER = 300;
+        const int COLUMNS = 37;
+
+        using var arena = new Arena(1024 * 1024);
+        var random = new Random(42);
+
+        var left = arena.AllocateMatrix<T>(ROWS, INNER);
+        var right = arena.AllocateMatrix<T>(COLUMNS, INNER);
+        var actual = arena.AllocateMatrix<T>(ROWS, COLUMNS);
+        var expected = arena.AllocateMatrix<T>(ROWS, COLUMNS);
+
+        FillRandom(left, random);
+        FillRandom(right, random);
+        FillRandom(actual, random); // has to be overwritten
+
+        left.TransposeRightMatrixMultiply(right, actual);
+        TransposeRightMatrixMultiplyNaive(left, right, expected);
+        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+    }
+
     private static void FillRandom<T>(Tensor<T, Shape<Shape1D>> matrix, Random random)
         where T : unmanaged, INumber<T>
     {
@@ -120,6 +148,24 @@ public sealed class MatMulTests
                 {
                     destination[leftRowIndex, rightColumnIndex] += left[innerIndex, leftRowIndex] * right[innerIndex, rightColumnIndex];
                 }
+            }
+        }
+    }
+
+    private static void TransposeRightMatrixMultiplyNaive<T>(Tensor<T, Shape<Shape1D>> left, Tensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        where T : unmanaged, INumber<T>
+    {
+        for (var leftRowIndex = 0; leftRowIndex < left.Shape.RowCount; leftRowIndex++)
+        {
+            // iteration over rows which become columns through the transpose
+            for (var rightColumnIndex = 0; rightColumnIndex < right.Shape.RowCount; rightColumnIndex++)
+            {
+                var sum = T.Zero;
+                for (var innerIndex = 0; innerIndex < left.Shape.ColumnCount; innerIndex++)
+                {
+                    sum += left[leftRowIndex, innerIndex] * right[rightColumnIndex, innerIndex];
+                }
+                destination[leftRowIndex, rightColumnIndex] = sum;
             }
         }
     }
