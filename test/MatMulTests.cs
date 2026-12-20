@@ -31,7 +31,7 @@ public sealed class MatMulTests
 
         left.MatrixMultiply(right, actual);
         MatrixMultiplyNaive(left, right, expected);
-        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+        await Assert.That(MaxDifference(actual, expected)).IsNotNaN().And.IsLessThan(TOLERANCE);
 
         // adding the product again has to double the result
         left.MatrixMultiplyAdd(right, actual);
@@ -39,7 +39,7 @@ public sealed class MatMulTests
         {
             value += value;
         }
-        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+        await Assert.That(MaxDifference(actual, expected)).IsNotNaN().And.IsLessThan(TOLERANCE);
     }
 
     [Test]
@@ -68,7 +68,7 @@ public sealed class MatMulTests
 
         left.TransposeLeftMatrixMultiplyAdd(right, actual);
         TransposeLeftMatrixMultiplyAddNaive(left, right, expected);
-        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+        await Assert.That(MaxDifference(actual, expected)).IsNotNaN().And.IsLessThan(TOLERANCE);
     }
 
     [Test]
@@ -96,7 +96,7 @@ public sealed class MatMulTests
 
         left.TransposeRightMatrixMultiply(right, actual);
         TransposeRightMatrixMultiplyNaive(left, right, expected);
-        await Assert.That(MaxDifference(actual, expected)).IsLessThan(TOLERANCE);
+        await Assert.That(MaxDifference(actual, expected)).IsNotNaN().And.IsLessThan(TOLERANCE);
     }
 
     private static void FillRandom<T>(Tensor<T, Shape<Shape1D>> matrix, Random random)

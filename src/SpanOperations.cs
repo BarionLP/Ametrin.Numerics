@@ -1,5 +1,4 @@
 ﻿using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Ametrin.Numerics;
@@ -11,25 +10,28 @@ public static class SpanOperations
         where TOperator : IUnaryOperator<T>, allows ref struct
     {
         NumericsDebug.RequireSameDimensions(first, destination);
+
+        if (first.Length < Vector<T>.Count)
+        {
+            StorePartial(op.Invoke(LoadPadded(first)), destination);
+            return;
+        }
+
         unsafe
         {
-            ref var valuesRef = ref MemoryMarshal.GetReference(first);
+            ref var firstRef = ref MemoryMarshal.GetReference(first);
             ref var destinationRef = ref MemoryMarshal.GetReference(destination);
             var dataSize = (nuint)Vector<T>.Count;
-            var totalSize = (nuint)first.Length;
+            var lastIndex = (nuint)first.Length - dataSize;
 
-            nuint index = 0;
-            for (; index + dataSize <= totalSize; index += dataSize)
+            // Instead of handling leftover elements separately, the last full vector covers them and may overlap the previous one.
+            // It is computed before the loop, which might overwrite its inputs, and stored after it.
+            var last = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, lastIndex));
+            for (nuint index = 0; index < lastIndex; index += dataSize)
             {
-                var firstVector = SimdHelper.LoadUnsafe(ref valuesRef, index);
-                SimdHelper.StoreUnsafe(op.Invoke(firstVector), ref destinationRef, index);
+                SimdHelper.StoreUnsafe(op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, index)), ref destinationRef, index);
             }
-
-            for (; index < totalSize; index++)
-            {
-                ref var d = ref Unsafe.Add(ref destinationRef, index);
-                d = op.Invoke(Unsafe.Add(ref valuesRef, index));
-            }
+            SimdHelper.StoreUnsafe(last, ref destinationRef, lastIndex);
         }
     }
 
@@ -37,28 +39,28 @@ public static class SpanOperations
         where T : unmanaged
         where TOperator : IBinaryOperator<T>, allows ref struct
     {
+        NumericsDebug.RequireSameDimensions(first, second, destination);
+
+        if (first.Length < Vector<T>.Count)
+        {
+            StorePartial(op.Invoke(LoadPadded(first), LoadPadded(second)), destination);
+            return;
+        }
+
         unsafe
         {
-            NumericsDebug.RequireSameDimensions(first, second, destination);
-            ref var leftRef = ref MemoryMarshal.GetReference(first);
-            ref var rightRef = ref MemoryMarshal.GetReference(second);
+            ref var firstRef = ref MemoryMarshal.GetReference(first);
+            ref var secondRef = ref MemoryMarshal.GetReference(second);
             ref var destinationRef = ref MemoryMarshal.GetReference(destination);
             var dataSize = (nuint)Vector<T>.Count;
-            var totalSize = (nuint)first.Length;
+            var lastIndex = (nuint)first.Length - dataSize;
 
-            nuint index = 0;
-            for (; index + dataSize <= totalSize; index += dataSize)
+            var last = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, lastIndex), SimdHelper.LoadUnsafe(ref secondRef, lastIndex));
+            for (nuint index = 0; index < lastIndex; index += dataSize)
             {
-                var leftVector = SimdHelper.LoadUnsafe(ref leftRef, index);
-                var rightVector = SimdHelper.LoadUnsafe(ref rightRef, index);
-                SimdHelper.StoreUnsafe(op.Invoke(leftVector, rightVector), ref destinationRef, index);
+                SimdHelper.StoreUnsafe(op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, index), SimdHelper.LoadUnsafe(ref secondRef, index)), ref destinationRef, index);
             }
-
-            for (; index < totalSize; index++)
-            {
-                ref var d = ref Unsafe.Add(ref destinationRef, index);
-                d = op.Invoke(Unsafe.Add(ref leftRef, index), Unsafe.Add(ref rightRef, index));
-            }
+            SimdHelper.StoreUnsafe(last, ref destinationRef, lastIndex);
         }
     }
 
@@ -66,30 +68,29 @@ public static class SpanOperations
         where T : unmanaged
         where TOperator : ITernaryOperator<T>, allows ref struct
     {
+        NumericsDebug.RequireSameDimensions(first, second, third, destination);
+
+        if (first.Length < Vector<T>.Count)
+        {
+            StorePartial(op.Invoke(LoadPadded(first), LoadPadded(second), LoadPadded(third)), destination);
+            return;
+        }
+
         unsafe
         {
-            NumericsDebug.RequireSameDimensions(first, second, third, destination);
             ref var firstRef = ref MemoryMarshal.GetReference(first);
             ref var secondRef = ref MemoryMarshal.GetReference(second);
             ref var thirdRef = ref MemoryMarshal.GetReference(third);
             ref var destinationRef = ref MemoryMarshal.GetReference(destination);
             var dataSize = (nuint)Vector<T>.Count;
-            var totalSize = (nuint)first.Length;
+            var lastIndex = (nuint)first.Length - dataSize;
 
-            nuint index = 0;
-            for (; index + dataSize <= totalSize; index += dataSize)
+            var last = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, lastIndex), SimdHelper.LoadUnsafe(ref secondRef, lastIndex), SimdHelper.LoadUnsafe(ref thirdRef, lastIndex));
+            for (nuint index = 0; index < lastIndex; index += dataSize)
             {
-                var firstVector = SimdHelper.LoadUnsafe(ref firstRef, index);
-                var secondVector = SimdHelper.LoadUnsafe(ref secondRef, index);
-                var thirdVector = SimdHelper.LoadUnsafe(ref thirdRef, index);
-                SimdHelper.StoreUnsafe(op.Invoke(firstVector, secondVector, thirdVector), ref destinationRef, index);
+                SimdHelper.StoreUnsafe(op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, index), SimdHelper.LoadUnsafe(ref secondRef, index), SimdHelper.LoadUnsafe(ref thirdRef, index)), ref destinationRef, index);
             }
-
-            for (; index < totalSize; index++)
-            {
-                ref var d = ref Unsafe.Add(ref destinationRef, index);
-                d = op.Invoke(Unsafe.Add(ref firstRef, index), Unsafe.Add(ref secondRef, index), Unsafe.Add(ref thirdRef, index));
-            }
+            SimdHelper.StoreUnsafe(last, ref destinationRef, lastIndex);
         }
     }
 
@@ -97,10 +98,19 @@ public static class SpanOperations
         where T : unmanaged
         where TOperator : IQuaternaryOperator2<T>, allows ref struct
     {
+        NumericsDebug.RequireSameDimensions(first, second, third, fourth);
+        NumericsDebug.RequireSameDimensions(first, firstDestination, secondDestination);
+
+        if (first.Length < Vector<T>.Count)
+        {
+            var (firstResult, secondResult) = op.Invoke(LoadPadded(first), LoadPadded(second), LoadPadded(third), LoadPadded(fourth));
+            StorePartial(firstResult, firstDestination);
+            StorePartial(secondResult, secondDestination);
+            return;
+        }
+
         unsafe
         {
-            NumericsDebug.RequireSameDimensions(first, second, third, fourth);
-            NumericsDebug.RequireSameDimensions(first, firstDestination, secondDestination);
             ref var firstRef = ref MemoryMarshal.GetReference(first);
             ref var secondRef = ref MemoryMarshal.GetReference(second);
             ref var thirdRef = ref MemoryMarshal.GetReference(third);
@@ -108,24 +118,17 @@ public static class SpanOperations
             ref var firstDestinationRef = ref MemoryMarshal.GetReference(firstDestination);
             ref var secondDestinationRef = ref MemoryMarshal.GetReference(secondDestination);
             var dataSize = (nuint)Vector<T>.Count;
-            var totalSize = (nuint)first.Length;
+            var lastIndex = (nuint)first.Length - dataSize;
 
-            nuint index = 0;
-            for (; index + dataSize <= totalSize; index += dataSize)
+            var (firstLast, secondLast) = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, lastIndex), SimdHelper.LoadUnsafe(ref secondRef, lastIndex), SimdHelper.LoadUnsafe(ref thirdRef, lastIndex), SimdHelper.LoadUnsafe(ref fourthRef, lastIndex));
+            for (nuint index = 0; index < lastIndex; index += dataSize)
             {
-                var firstVector = SimdHelper.LoadUnsafe(ref firstRef, index);
-                var secondVector = SimdHelper.LoadUnsafe(ref secondRef, index);
-                var thirdVector = SimdHelper.LoadUnsafe(ref thirdRef, index);
-                var fourthVector = SimdHelper.LoadUnsafe(ref fourthRef, index);
-                var (firstResult, secondResult) = op.Invoke(firstVector, secondVector, thirdVector, fourthVector);
+                var (firstResult, secondResult) = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, index), SimdHelper.LoadUnsafe(ref secondRef, index), SimdHelper.LoadUnsafe(ref thirdRef, index), SimdHelper.LoadUnsafe(ref fourthRef, index));
                 SimdHelper.StoreUnsafe(firstResult, ref firstDestinationRef, index);
                 SimdHelper.StoreUnsafe(secondResult, ref secondDestinationRef, index);
             }
-
-            for (; index < totalSize; index++)
-            {
-                (Unsafe.Add(ref firstDestinationRef, index), Unsafe.Add(ref secondDestinationRef, index)) = op.Invoke(Unsafe.Add(ref firstRef, index), Unsafe.Add(ref secondRef, index), Unsafe.Add(ref thirdRef, index), Unsafe.Add(ref fourthRef, index));
-            }
+            SimdHelper.StoreUnsafe(firstLast, ref firstDestinationRef, lastIndex);
+            SimdHelper.StoreUnsafe(secondLast, ref secondDestinationRef, lastIndex);
         }
     }
 
@@ -133,10 +136,20 @@ public static class SpanOperations
         where T : unmanaged
         where TOperator : IQuaternaryOperator3<T>, allows ref struct
     {
+        NumericsDebug.RequireSameDimensions(first, second, third, fourth);
+        NumericsDebug.RequireSameDimensions(first, firstDestination, secondDestination, thirdDestination);
+
+        if (first.Length < Vector<T>.Count)
+        {
+            var (firstResult, secondResult, thirdResult) = op.Invoke(LoadPadded(first), LoadPadded(second), LoadPadded(third), LoadPadded(fourth));
+            StorePartial(firstResult, firstDestination);
+            StorePartial(secondResult, secondDestination);
+            StorePartial(thirdResult, thirdDestination);
+            return;
+        }
+
         unsafe
         {
-            NumericsDebug.RequireSameDimensions(first, second, third, fourth);
-            NumericsDebug.RequireSameDimensions(first, firstDestination, secondDestination, thirdDestination);
             ref var firstRef = ref MemoryMarshal.GetReference(first);
             ref var secondRef = ref MemoryMarshal.GetReference(second);
             ref var thirdRef = ref MemoryMarshal.GetReference(third);
@@ -145,68 +158,72 @@ public static class SpanOperations
             ref var secondDestinationRef = ref MemoryMarshal.GetReference(secondDestination);
             ref var thirdDestinationRef = ref MemoryMarshal.GetReference(thirdDestination);
             var dataSize = (nuint)Vector<T>.Count;
-            var totalSize = (nuint)first.Length;
+            var lastIndex = (nuint)first.Length - dataSize;
 
-            nuint index = 0;
-            for (; index + dataSize <= totalSize; index += dataSize)
+            var (firstLast, secondLast, thirdLast) = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, lastIndex), SimdHelper.LoadUnsafe(ref secondRef, lastIndex), SimdHelper.LoadUnsafe(ref thirdRef, lastIndex), SimdHelper.LoadUnsafe(ref fourthRef, lastIndex));
+            for (nuint index = 0; index < lastIndex; index += dataSize)
             {
-                var firstVector = SimdHelper.LoadUnsafe(ref firstRef, index);
-                var secondVector = SimdHelper.LoadUnsafe(ref secondRef, index);
-                var thirdVector = SimdHelper.LoadUnsafe(ref thirdRef, index);
-                var fourthVector = SimdHelper.LoadUnsafe(ref fourthRef, index);
-                var (firstResult, secondResult, thirdResult) = op.Invoke(firstVector, secondVector, thirdVector, fourthVector);
+                var (firstResult, secondResult, thirdResult) = op.Invoke(SimdHelper.LoadUnsafe(ref firstRef, index), SimdHelper.LoadUnsafe(ref secondRef, index), SimdHelper.LoadUnsafe(ref thirdRef, index), SimdHelper.LoadUnsafe(ref fourthRef, index));
                 SimdHelper.StoreUnsafe(firstResult, ref firstDestinationRef, index);
                 SimdHelper.StoreUnsafe(secondResult, ref secondDestinationRef, index);
                 SimdHelper.StoreUnsafe(thirdResult, ref thirdDestinationRef, index);
             }
-
-            for (; index < totalSize; index++)
-            {
-                (Unsafe.Add(ref firstDestinationRef, index), Unsafe.Add(ref secondDestinationRef, index), Unsafe.Add(ref thirdDestinationRef, index)) = op.Invoke(Unsafe.Add(ref firstRef, index), Unsafe.Add(ref secondRef, index), Unsafe.Add(ref thirdRef, index), Unsafe.Add(ref fourthRef, index));
-            }
+            SimdHelper.StoreUnsafe(firstLast, ref firstDestinationRef, lastIndex);
+            SimdHelper.StoreUnsafe(secondLast, ref secondDestinationRef, lastIndex);
+            SimdHelper.StoreUnsafe(thirdLast, ref thirdDestinationRef, lastIndex);
         }
+    }
+
+    private static Vector<T> LoadPadded<T>(ReadOnlySpan<T> values)
+        where T : unmanaged
+    {
+        Span<T> buffer = stackalloc T[Vector<T>.Count];
+        buffer.Clear();
+        values.CopyTo(buffer);
+        return new(buffer);
+    }
+
+    private static void StorePartial<T>(Vector<T> vector, Span<T> destination)
+        where T : unmanaged
+    {
+        Span<T> buffer = stackalloc T[Vector<T>.Count];
+        vector.CopyTo(buffer);
+        buffer[..destination.Length].CopyTo(destination);
     }
 }
 
 public interface IUnaryOperator<T>
     where T : unmanaged
 {
-    T Invoke(T value);
     Vector<T> Invoke(Vector<T> value);
 }
 
 public interface IBinaryOperator<T>
     where T : unmanaged
 {
-    T Invoke(T left, T right);
     Vector<T> Invoke(Vector<T> first, Vector<T> second);
 }
 
 public interface ITernaryOperator<T>
     where T : unmanaged
 {
-    T Invoke(T first, T second, T third);
     Vector<T> Invoke(Vector<T> first, Vector<T> second, Vector<T> third);
 }
 
 public interface IQuaternaryOperator2<T>
     where T : unmanaged
 {
-    (T, T) Invoke(T first, T second, T third, T fourth);
     (Vector<T>, Vector<T>) Invoke(Vector<T> first, Vector<T> second, Vector<T> third, Vector<T> fourth);
 }
 
 public interface IQuaternaryOperator3<T>
     where T : unmanaged
 {
-    (T, T, T) Invoke(T first, T second, T third, T fourth);
     (Vector<T>, Vector<T>, Vector<T>) Invoke(Vector<T> first, Vector<T> second, Vector<T> third, Vector<T> fourth);
 }
 
 public readonly ref struct TanhOperator : IUnaryOperator<float>
 {
-    public float Invoke(float value) => float.Tanh(value);
-
     public Vector<float> Invoke(Vector<float> value)
     {
         var abs = SimdHelper.Abs(value);
@@ -220,8 +237,6 @@ public readonly ref struct TanhOperator : IUnaryOperator<float>
 public readonly ref struct SwishOperator : IUnaryOperator<float>
 {
     public Vector<float> Invoke(Vector<float> value) => value / (Vector<float>.One + SimdHelper.Exp(-value));
-
-    public float Invoke(float value) => value / (1f + float.Exp(-value));
 }
 
 public readonly ref struct Empty;
