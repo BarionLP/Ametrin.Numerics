@@ -189,7 +189,7 @@ public static class ArenaExtensions
             where TShape : struct, IShape<TShape>
             => new(arena, arena.Allocate<T>(shape.ElementCount, clear), 0, shape);
 
-        public Tensor<T, TShape> AllocateTensorOfShape<T, TShape>(ReadOnlyTensor<T, TShape> template, bool clear = true)
+        public Tensor<T, TShape> AllocateTensorLike<T, TShape>(ReadOnlyTensor<T, TShape> template, bool clear = true)
             where T : unmanaged
             where TShape : struct, IShape<TShape>
             => arena.AllocateTensor<T, TShape>(template.Shape, clear);
