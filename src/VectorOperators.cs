@@ -11,5 +11,6 @@ public static class VectorOperators
         public static Vector<T> operator +(T left, Vector<T> right) => SimdHelper.Create(left) + right;
         public static Vector<T> operator -(Vector<T> left, T right) => left - SimdHelper.Create(right);
         public static Vector<T> operator -(T left, Vector<T> right) => SimdHelper.Create(left) - right;
+        public static Vector<T> operator /(T left, Vector<T> right) => SimdHelper.Create(left) / right;
     }
 }

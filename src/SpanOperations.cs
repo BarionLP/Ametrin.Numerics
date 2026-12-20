@@ -234,10 +234,34 @@ public readonly ref struct TanhOperator : IUnaryOperator<float>
     }
 }
 
-public readonly ref struct SwishOperator : IUnaryOperator<float>, IUnaryOperator<double>
+/// <summary>
+/// Sigmoid Linear Unit, equivalent to Swish with β = 1
+/// </summary>
+public readonly ref struct SiLUOperator : IUnaryOperator<float>, IUnaryOperator<double>
 {
-    public Vector<float> Invoke(Vector<float> value) => value / (1.0f + SimdHelper.Exp(-value));
-    public Vector<double> Invoke(Vector<double> value) => value / (1.0 + SimdHelper.Exp(-value));
+    public static Vector<float> Invoke(Vector<float> value) => value / (1.0f + SimdHelper.Exp(-value));
+    public static Vector<double> Invoke(Vector<double> value) => value / (1.0 + SimdHelper.Exp(-value));
+
+    Vector<double> IUnaryOperator<double>.Invoke(Vector<double> value) => Invoke(value);
+    Vector<float> IUnaryOperator<float>.Invoke(Vector<float> value) => Invoke(value);
+}
+
+public readonly ref struct SiLUDerivativeOperator : IUnaryOperator<float>, IUnaryOperator<double>
+{
+    public static Vector<float> Invoke(Vector<float> value)
+    {
+        var sigmoid = 1.0f / (1.0f + SimdHelper.Exp(-value));
+        return sigmoid * (1.0f + value * (1.0f - sigmoid));
+    }
+
+    public static Vector<double> Invoke(Vector<double> value)
+    {
+        var sigmoid = 1.0 / (1.0 + SimdHelper.Exp(-value));
+        return sigmoid * (1.0 + value * (1.0 - sigmoid));
+    }
+
+    Vector<double> IUnaryOperator<double>.Invoke(Vector<double> value) => Invoke(value);
+    Vector<float> IUnaryOperator<float>.Invoke(Vector<float> value) => Invoke(value);
 }
 
 public readonly ref struct Empty;

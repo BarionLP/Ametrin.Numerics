@@ -123,6 +123,12 @@ public static partial class MatrixExtensions
     extension<T>(ReadOnlyTensor<T, Shape<Shape1D>> left)
         where T : unmanaged, INumberBase<T>, IMultiplyOperators<T, T, T>, IAdditionOperators<T, T, T>
     {
+        public void TransposeLeftMatrixMultiply(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        {
+            destination.AsSpan().Clear();
+            left.TransposeLeftMatrixMultiplyAdd(right, destination);
+        }
+
         public void TransposeLeftMatrixMultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
         {
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.RowCount, right.Shape.RowCount);
@@ -137,11 +143,16 @@ public static partial class MatrixExtensions
 
         public void TransposeRightMatrixMultiply(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
         {
+            destination.AsSpan().Clear();
+            left.TransposeRightMatrixMultiplyAdd(right, destination);
+        }
+        
+        public void TransposeRightMatrixMultiplyAdd(ReadOnlyTensor<T, Shape<Shape1D>> right, Tensor<T, Shape<Shape1D>> destination)
+        {
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.ColumnCount, right.Shape.ColumnCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(left.Shape.RowCount, destination.Shape.RowCount);
             ArgumentOutOfRangeException.ThrowIfNotEqual(right.Shape.RowCount, destination.Shape.ColumnCount);
 
-            destination.AsSpan().Clear();
             unsafe
             {
                 var innerCount = (nuint)left.Shape.ColumnCount;

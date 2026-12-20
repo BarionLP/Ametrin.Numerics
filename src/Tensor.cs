@@ -219,7 +219,7 @@ public static partial class TensorExtensions
         /// <inheritdoc cref="TensorPrimitives.Log{T}(ReadOnlySpan{T}, Span{T})"/>
         public void Swish(Tensor<Weight, TShape> destination)
         {
-            new SwishOperator().Map(left, destination);
+            new SiLUOperator().Map(left, destination);
         }
     }
 }
