@@ -77,12 +77,42 @@ public static partial class TensorExtensions
 
         public bool IsSameShapeAs(ReadOnlyTensor<T, TShape> other) => tensor.Shape == other.Shape;
 
-        public void MapTo<TOperator>(in TOperator state, Tensor<T, TShape> destination)
-            where TOperator : IUnaryOperator<T>
+        public void Map<TOperator>(in TOperator state, Tensor<T, TShape> destination)
+            where TOperator : IUnaryOperator<T>, allows ref struct
         {
             // Shapes might have the same amount of elements with different dimensions so we can't rely on MapTo to validate that 
             NumericsDebug.RequireSameShape(tensor.Shape, destination.Shape);
-            SpanOperations.MapTo(state, tensor.AsSpan(), destination.AsSpan());
+            SpanOperations.Map(state, tensor.AsSpan(), destination.AsSpan());
+        }
+        
+        public void Map<TOperator>(in TOperator state, ReadOnlyTensor<T, TShape> right, Tensor<T, TShape> destination)
+            where TOperator : IBinaryOperator<T>, allows ref struct
+        {
+            NumericsDebug.RequireSameShape(tensor.Shape, right.Shape, destination.Shape);
+            SpanOperations.Map(state, tensor.AsSpan(), right.AsSpan(), destination.AsSpan());
+        }
+        
+        public void Map<TOperator>(in TOperator state, ReadOnlyTensor<T, TShape> second, ReadOnlyTensor<T, TShape> third, Tensor<T, TShape> destination)
+            where TOperator : ITernaryOperator<T>, allows ref struct
+        {
+            NumericsDebug.RequireSameShape(tensor.Shape, second.Shape, third.Shape, destination.Shape);
+            SpanOperations.Map(state, tensor.AsSpan(), second.AsSpan(), third.AsSpan(), destination.AsSpan());
+        }
+
+        public void Map<TOperator>(in TOperator state, ReadOnlyTensor<T, TShape> second, ReadOnlyTensor<T, TShape> third, ReadOnlyTensor<T, TShape> fourth, Tensor<T, TShape> firstDestination, Tensor<T, TShape> secondDestination)
+            where TOperator : IQuaternaryOperator2<T>, allows ref struct
+        {
+            NumericsDebug.RequireSameShape(tensor.Shape, second.Shape, third.Shape, fourth.Shape);
+            NumericsDebug.RequireSameShape(tensor.Shape, firstDestination.Shape, secondDestination.Shape);
+            SpanOperations.Map(state, tensor.AsSpan(), second.AsSpan(), third.AsSpan(), fourth.AsSpan(), firstDestination.AsSpan(), secondDestination.AsSpan());
+        }
+
+        public void Map<TOperator>(in TOperator state, ReadOnlyTensor<T, TShape> second, ReadOnlyTensor<T, TShape> third, ReadOnlyTensor<T, TShape> fourth, Tensor<T, TShape> firstDestination, Tensor<T, TShape> secondDestination, Tensor<T, TShape> thirdDestination)
+            where TOperator : IQuaternaryOperator3<T>, allows ref struct
+        {
+            NumericsDebug.RequireSameShape(tensor.Shape, second.Shape, third.Shape, fourth.Shape);
+            NumericsDebug.RequireSameShape(tensor.Shape, firstDestination.Shape, secondDestination.Shape, thirdDestination.Shape);
+            SpanOperations.Map(state, tensor.AsSpan(), second.AsSpan(), third.AsSpan(), fourth.AsSpan(), firstDestination.AsSpan(), secondDestination.AsSpan(), thirdDestination.AsSpan());
         }
     }
 
@@ -228,7 +258,7 @@ public static partial class TensorExtensions
         public void Swish(Tensor<Weight, TShape> destination)
         {
             NumericsDebug.RequireSameShape(left.Shape, destination.Shape);
-            SpanOperations.MapTo(new SwishOperator(), left.AsSpan(), destination.AsSpan());
+            SpanOperations.Map(new SwishOperator(), left.AsSpan(), destination.AsSpan());
         }
     }
 }
