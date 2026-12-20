@@ -227,16 +227,17 @@ public readonly ref struct TanhOperator : IUnaryOperator<float>
     public Vector<float> Invoke(Vector<float> value)
     {
         var abs = SimdHelper.Abs(value);
-        var z = SimdHelper.Exp(-2f * abs) - Vector<float>.One; // may be numerically unstable, there is a internal ExpM1 operation in Numerics.Tensors but vectorized it just falls back to this
-        var z2 = -z / (z + SimdHelper.Create(2f));
+        var z = SimdHelper.Exp(-2f * abs) - 1f; // may be numerically unstable, there is a internal ExpM1 operation in Numerics.Tensors but vectorized it just falls back to this
+        var z2 = -z / (z + 2f);
         var sign = SimdHelper.As<float, uint>(value) & SimdHelper.Create(~(uint)int.MaxValue); // change uint to match the binary size of T
         return SimdHelper.As<uint, float>(sign ^ SimdHelper.As<float, uint>(z2));
     }
 }
 
-public readonly ref struct SwishOperator : IUnaryOperator<float>
+public readonly ref struct SwishOperator : IUnaryOperator<float>, IUnaryOperator<double>
 {
-    public Vector<float> Invoke(Vector<float> value) => value / (Vector<float>.One + SimdHelper.Exp(-value));
+    public Vector<float> Invoke(Vector<float> value) => value / (1.0f + SimdHelper.Exp(-value));
+    public Vector<double> Invoke(Vector<double> value) => value / (1.0 + SimdHelper.Exp(-value));
 }
 
 public readonly ref struct Empty;
