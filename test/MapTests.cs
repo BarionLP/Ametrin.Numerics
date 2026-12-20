@@ -15,7 +15,7 @@ public sealed class MapTests
         var destination = arena.AllocateVector<float>(SIZE);
         var expected = Enumerable.Range(0, SIZE).Select(i => new TwoOutputs().Invoke(first[i], second[i], third[i], fourth[i])).ToArray();
 
-        first.AsReadOnly().Map(new TwoOutputs(), second, third, fourth, first, destination);
+        new TwoOutputs().Map(first, second, third, fourth, (first, destination));
 
         await Assert.That(first.AsSpan().ToArray()).IsEquivalentTo(expected.Select(e => e.Item1), CollectionOrdering.Matching);
         await Assert.That(destination.AsSpan().ToArray()).IsEquivalentTo(expected.Select(e => e.Item2), CollectionOrdering.Matching);
@@ -28,7 +28,7 @@ public sealed class MapTests
         var (first, second, third, fourth) = (Create(arena, 1), Create(arena, 2), Create(arena, 3), Create(arena, 4));
         var expected = Enumerable.Range(0, SIZE).Select(i => new ThreeOutputs().Invoke(first[i], second[i], third[i], fourth[i])).ToArray();
 
-        first.AsReadOnly().Map(new ThreeOutputs(), second, third, fourth, first, second, third);
+        new ThreeOutputs().Map(first, second, third, fourth, (first, second, third));
 
         await Assert.That(first.AsSpan().ToArray()).IsEquivalentTo(expected.Select(e => e.Item1), CollectionOrdering.Matching);
         await Assert.That(second.AsSpan().ToArray()).IsEquivalentTo(expected.Select(e => e.Item2), CollectionOrdering.Matching);
