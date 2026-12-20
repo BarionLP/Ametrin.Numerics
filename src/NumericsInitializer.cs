@@ -45,41 +45,41 @@ public static class NumericsInitializer
         w.Normal((Weight)0, std, random);
     }
 
-    public static void HeUniform(this Tensor<Weight, Shape<Shape1D>> w, Random random)
+    public static void HeUniform(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Random random)
     {
-        var (fanIn, _) = Fans(w.Shape);
+        var (fanIn, _) = Fans(w.Shape, fanInAxis);
         var bound = Weight.Sqrt((Weight)6 / (Weight)fanIn);
         w.Uniform(-bound, bound, random);
     }
-    public static void HeNormal(this Tensor<Weight, Shape<Shape1D>> w, Random random)
+    public static void HeNormal(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Random random)
     {
-        var (fanIn, _) = Fans(w.Shape);
+        var (fanIn, _) = Fans(w.Shape, fanInAxis);
         var std = Weight.Sqrt((Weight)2 / (Weight)fanIn);
         w.Normal((Weight)0, std, random);
     }
 
-    public static void KaimingUniform(this Tensor<Weight, Shape<Shape1D>> w, Weight gain, Random random, FanMode mode = FanMode.FanIn)
+    public static void KaimingUniform(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
-        var fan = Fan(w.Shape, mode);
-        var bound = gain * Weight.Sqrt((Weight)6 / (Weight)fan);
+        var fan = Fan(w.Shape, fanInAxis, mode);
+        var bound = gain * Weight.Sqrt((Weight)3 / (Weight)fan);
         w.Uniform(-bound, bound, random);
     }
-    public static void KaimingNormal(this Tensor<Weight, Shape<Shape1D>> w, Weight gain, Random random, FanMode mode = FanMode.FanIn)
+    public static void KaimingNormal(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
     {
-        var fan = Fan(w.Shape, mode);
-        var std = gain * Weight.Sqrt((Weight)2 / (Weight)fan);
+        var fan = Fan(w.Shape, fanInAxis, mode);
+        var std = gain / Weight.Sqrt((Weight)fan);
         w.Normal((Weight)0, std, random);
     }
 
-    public static void LeCunUniform(this Tensor<Weight, Shape<Shape1D>> w, Random random, FanMode mode = FanMode.FanIn)
+    public static void LeCunUniform(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Random random, FanMode mode = FanMode.FanIn)
     {
-        var fan = Fan(w.Shape, mode);
+        var fan = Fan(w.Shape, fanInAxis, mode);
         var bound = Weight.Sqrt((Weight)3 / (Weight)fan);
         w.Uniform(-bound, bound, random);
     }
-    public static void LeCunNormal(this Tensor<Weight, Shape<Shape1D>> w, Random random, FanMode mode = FanMode.FanIn)
+    public static void LeCunNormal(this Tensor<Weight, Shape<Shape1D>> w, int fanInAxis, Random random, FanMode mode = FanMode.FanIn)
     {
-        var fan = Fan(w.Shape, mode);
+        var fan = Fan(w.Shape, fanInAxis, mode);
         var std = Weight.Sqrt((Weight)1 / (Weight)fan);
         w.Normal((Weight)0, std, random);
     }
@@ -106,7 +106,7 @@ public static class NumericsInitializer
             FanMode.FanAvg => (fi + fo) / 2,
             _ => throw new UnreachableException()
         };
-        var bound = gain * Weight.Sqrt((Weight)6 / (Weight)fan);
+        var bound = gain * Weight.Sqrt((Weight)3 / (Weight)fan);
         t.Uniform(-bound, bound, random);
     }
     public static void KaimingNormal(this Tensor<Weight, Shape<Shape<Shape1D>>> t, int fanInAxis, Weight gain, Random random, FanMode mode = FanMode.FanIn)
@@ -119,12 +119,19 @@ public static class NumericsInitializer
             FanMode.FanAvg => (fi + fo) / 2,
             _ => throw new UnreachableException()
         };
-        var std = gain * Weight.Sqrt((Weight)2 / (Weight)fan);
+        var std = gain / Weight.Sqrt((Weight)fan);
         t.Normal((Weight)0, std, random);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static (int fanIn, int fanOut) Fans(Shape<Shape1D> shape) => (shape.ColumnCount, shape.RowCount); // output x input → fan_in = inputs, fan_out = outputs
+    static (int fanIn, int fanOut) Fans(Shape<Shape1D> shape) => (shape.ColumnCount, shape.RowCount); // only for symmetric uses
+
+    static (int fanIn, int fanOut) Fans(Shape<Shape1D> shape, int fanInAxis) => fanInAxis switch
+    {
+        0 => (shape.RowCount, shape.ColumnCount),
+        1 => (shape.ColumnCount, shape.RowCount),
+        _ => throw new ArgumentOutOfRangeException(nameof(fanInAxis)),
+    };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static (int fanIn, int fanOut) Fans(Shape<Shape<Shape1D>> shape, int fanInAxis, int fanOutAxis)
@@ -133,9 +140,9 @@ public static class NumericsInitializer
         return (dims[fanInAxis], dims[fanOutAxis]);
     }
 
-    static int Fan(Shape<Shape1D> w, FanMode mode)
+    static int Fan(Shape<Shape1D> w, int fanInAxis, FanMode mode)
     {
-        var (fi, fo) = Fans(w);
+        var (fi, fo) = Fans(w, fanInAxis);
         return mode switch
         {
             FanMode.FanIn => fi,
