@@ -41,6 +41,19 @@ public static class OperatorExtensions
 
     extension<T, TOperator>(TOperator op)
         where T : unmanaged
+        where TOperator : ITernaryOperator2<T>, allows ref struct
+    {
+        public void Map<TShape>(ReadOnlyTensor<T, TShape> first, ReadOnlyTensor<T, TShape> second, ReadOnlyTensor<T, TShape> third, (Tensor<T, TShape> First, Tensor<T, TShape> Second) destinations)
+            where TShape : struct, IShape<TShape>
+        {
+            NumericsDebug.RequireSameShape(first.Shape, second.Shape, third.Shape);
+            NumericsDebug.RequireSameShape(first.Shape, destinations.First.Shape, destinations.Second.Shape);
+            SpanOperations.Map(op, first.AsSpan(), second.AsSpan(), third.AsSpan(), destinations.First.AsSpan(), destinations.Second.AsSpan());
+        }
+    }
+
+    extension<T, TOperator>(TOperator op)
+        where T : unmanaged
         where TOperator : IQuaternaryOperator2<T>, allows ref struct
     {
         public void Map<TShape>(ReadOnlyTensor<T, TShape> first, ReadOnlyTensor<T, TShape> second, ReadOnlyTensor<T, TShape> third, ReadOnlyTensor<T, TShape> fourth, (Tensor<T, TShape> First, Tensor<T, TShape> Second) destinations)
